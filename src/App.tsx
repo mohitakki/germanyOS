@@ -138,7 +138,7 @@ const AppShell: React.FC = () => {
           setIsOpenOnMobile={setIsMobileMenuOpen}
         />
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto w-full">
+        <main className="flex-1 p-4 md:p-5 lg:p-6 overflow-y-auto max-w-7xl mx-auto w-full">
           {activeSection === 'dashboard' && (
             <Dashboard
               stats={stats}
