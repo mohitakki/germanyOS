@@ -1,0 +1,213 @@
+import React, { useState } from 'react';
+import type { SpeakingFeedbackResponse } from '../services/aiService';
+import { evaluateSpeakingSubmission } from '../services/aiService';
+import { Mic, MicOff, Volume2, Sparkles, Award, RefreshCw } from 'lucide-react';
+
+export const SpeakingPractice: React.FC = () => {
+  const [isRecording, setIsRecording] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const [feedback, setFeedback] = useState<SpeakingFeedbackResponse | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+
+  const samplePrompts = [
+    "Stellen Sie sich bitte kurz vor. (Please introduce yourself briefly.)",
+    "Warum möchten Sie in Deutschland als Software-Entwickler arbeiten?",
+    "Erzählen Sie von einem schwierigen technischen Problem in Ihrem letzten Projekt.",
+  ];
+
+  const [selectedPrompt, setSelectedPrompt] = useState(samplePrompts[0]);
+
+  const toggleRecording = () => {
+    if (isRecording) {
+      setIsRecording(false);
+      if (transcript.length > 5) {
+        handleEvaluate(transcript);
+      }
+    } else {
+      setIsRecording(true);
+      setTranscript('');
+      setFeedback(null);
+      startSTT();
+    }
+  };
+
+  const startSTT = () => {
+    if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'de-DE';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onresult = (event: any) => {
+        let currentText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          currentText += event.results[i][0].transcript;
+        }
+        setTranscript(currentText);
+      };
+
+      recognition.start();
+    } else {
+      setTimeout(() => {
+        setTranscript('Ich heiße Alex. Ich habe fünf Jahre Erfahrung in Python und React. Ich möchte nach Berlin ziehen, weil Deutschland tolle Karrierechancen hat.');
+      }, 1500);
+    }
+  };
+
+  const handleEvaluate = async (textToEval: string) => {
+    setAnalyzing(true);
+    const res = await evaluateSpeakingSubmission(textToEval);
+    setFeedback(res);
+    setAnalyzing(false);
+  };
+
+  const speakText = (text: string) => {
+    if ('speechSynthesis' in window) {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = 'de-DE';
+      window.speechSynthesis.speak(utterance);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between">
+        <div>
+          <div className="flex items-center space-x-2 text-xs font-semibold text-blue-400">
+            <Mic className="w-4 h-4" />
+            <span>MODULE 3: SPEAKING PRACTICE</span>
+          </div>
+          <h2 className="text-xl font-bold text-white tracking-tight mt-0.5">Voice Trainer & AI Feedback</h2>
+          <p className="text-xs text-slate-400">Daily 10-minute speech practice to build fluency & interview confidence.</p>
+        </div>
+
+        <div className="flex items-center space-x-2 bg-blue-950/40 border border-blue-500/30 px-3 py-1.5 rounded-xl text-blue-300 text-xs font-bold">
+          <Award className="w-4 h-4 text-blue-400" />
+          <span>Daily Goal: 10 Minutes</span>
+        </div>
+      </div>
+
+      {/* Main Recording Console */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left 2 Cols: Prompt & Recorder */}
+        <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-slate-800 space-y-6">
+          {/* Prompt Selection */}
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+              Select Speaking Prompt
+            </label>
+            <div className="grid grid-cols-1 gap-2">
+              {samplePrompts.map((prompt, idx) => (
+                <div
+                  key={idx}
+                  onClick={() => setSelectedPrompt(prompt)}
+                  className={`p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-center justify-between ${
+                    selectedPrompt === prompt
+                      ? 'bg-blue-950/40 border-blue-500/50 text-blue-200 font-medium'
+                      : 'glass-card border-slate-800/80 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>{prompt}</span>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); speakText(prompt); }}
+                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                    title="Listen to German Audio"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Record Button & Wave Animation */}
+          <div className="flex flex-col items-center justify-center p-8 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-4">
+            <button
+              onClick={toggleRecording}
+              className={`w-20 h-20 rounded-full flex items-center justify-center transition-all shadow-xl ${
+                isRecording
+                  ? 'bg-red-500 hover:bg-red-600 animate-pulse text-white shadow-red-900/50 scale-105'
+                  : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-emerald-900/50'
+              }`}
+            >
+              {isRecording ? <MicOff className="w-8 h-8" /> : <Mic className="w-8 h-8" />}
+            </button>
+            <p className="text-xs font-bold text-slate-300">
+              {isRecording ? 'Recording German Speech... Click to Stop' : 'Click Mic to Start 10-Minute Daily Practice'}
+            </p>
+
+            {/* Live Transcript Display */}
+            <div className="w-full bg-slate-900 p-4 rounded-xl border border-slate-800 text-xs min-h-[80px]">
+              <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Live Speech-to-Text:</span>
+              <p className="text-slate-200 italic">
+                {transcript || (isRecording ? 'Listening for German speech...' : 'Press Mic button and speak in German.')}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Col: AI Evaluation Card */}
+        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center space-x-2 text-xs font-bold text-emerald-400">
+            <Sparkles className="w-4 h-4" />
+            <span>AI Speaking Feedback</span>
+          </div>
+
+          {analyzing ? (
+            <div className="flex flex-col items-center justify-center p-8 text-xs text-slate-400 space-y-2">
+              <RefreshCw className="w-6 h-6 animate-spin text-emerald-400" />
+              <span>Analyzing pronunciation & grammar...</span>
+            </div>
+          ) : feedback ? (
+            <div className="space-y-4 text-xs">
+              {/* Score Badges */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                  <div className="text-[10px] text-slate-400">Grammar</div>
+                  <div className="text-lg font-black text-emerald-400">{feedback.grammarScore}%</div>
+                </div>
+                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                  <div className="text-[10px] text-slate-400">Pronunciation</div>
+                  <div className="text-lg font-black text-blue-400">{feedback.pronunciationScore}%</div>
+                </div>
+                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                  <div className="text-[10px] text-slate-400">Vocabulary</div>
+                  <div className="text-lg font-black text-purple-400">{feedback.vocabularyScore}%</div>
+                </div>
+                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                  <div className="text-[10px] text-slate-400">Confidence</div>
+                  <div className="text-lg font-black text-amber-400">{feedback.confidenceScore}%</div>
+                </div>
+              </div>
+
+              {/* Overall Feedback */}
+              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+                <div className="font-bold text-slate-300 mb-1">Feedback Summary:</div>
+                <p className="text-slate-400 leading-relaxed">{feedback.overallFeedback}</p>
+              </div>
+
+              {/* Suggested Career Phrases */}
+              <div className="space-y-1.5">
+                <div className="font-bold text-slate-300">Suggested Career Phrases:</div>
+                {feedback.suggestedPhrases.map((phrase, idx) => (
+                  <div key={idx} className="bg-slate-900 p-2 rounded-lg border border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between">
+                    <span>"{phrase}"</span>
+                    <button onClick={() => speakText(phrase)} className="text-slate-400 hover:text-white">
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="text-xs text-slate-500 text-center p-8">
+              Complete a 1-minute speech recording to receive instant AI score breakdowns.
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
