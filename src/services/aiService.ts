@@ -1,7 +1,7 @@
 import type { GermanLevel, ScenarioMode } from '../types';
 
 const BACKEND_API_URL = import.meta.env.VITE_BACKEND_API_URL || "http://localhost:8000/api";
-const DIRECT_ANTHROPIC_API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY || "";
+const DIRECT_GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.VITE_GOOGLE_API_KEY || "";
 
 export interface AITutorResponse {
   germanReply: string;
@@ -27,7 +27,7 @@ export interface SpeakingFeedbackResponse {
 }
 
 /**
- * 1. AI Tutor: Tries FastAPI dynamic backend first, falls back to direct Claude API or local generator
+ * 1. AI Tutor: Powered by Google Gemini 1.5 Flash via FastAPI backend or direct Gemini API
  */
 export async function chatWithAITutor(
   userMessage: string,
@@ -51,17 +51,18 @@ export async function chatWithAITutor(
       return await res.json();
     }
   } catch (backendErr) {
-    console.log('FastAPI backend offline, trying direct Claude client:', backendErr);
+    console.log('FastAPI backend offline, trying direct Gemini API client:', backendErr);
   }
 
-  // Fallback to direct client API call if key is provided
-  if (DIRECT_ANTHROPIC_API_KEY) {
-    const systemPrompt = `You are Germany OS AI Coach - an expert native German teacher and tech career mentor for Germany.
+  // Direct Google Gemini API fallback
+  if (DIRECT_GEMINI_API_KEY) {
+    const prompt = `You are Germany OS AI Coach - an expert native German teacher powered by Google Gemini.
 Target German Level: ${level}
 Current Scenario: ${scenario}
+User Message: "${userMessage}"
 
-Respond in German matching level ${level}.
-Format response strictly as JSON with keys:
+Respond in German appropriate for level ${level}.
+Always return response strictly as JSON with keys:
 {
   "germanReply": "...",
   "englishTranslation": "...",
@@ -70,30 +71,22 @@ Format response strictly as JSON with keys:
 }`;
 
     try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${DIRECT_GEMINI_API_KEY}`, {
         method: 'POST',
-        headers: {
-          'x-api-key': DIRECT_ANTHROPIC_API_KEY,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
-          'dangerously-allow-browser': 'true',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: 'claude-sonnet-5',
-          max_tokens: 1000,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: userMessage }],
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" }
         }),
       });
 
       if (response.ok) {
         const data = await response.json();
-        const textContent = data.content?.[0]?.text || '';
-        const jsonMatch = textContent.match(/\{[\s\S]*\}/);
-        if (jsonMatch) return JSON.parse(jsonMatch[0]);
+        const textContent = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        return JSON.parse(textContent);
       }
     } catch (err) {
-      console.warn('Direct Claude API fallback:', err);
+      console.warn('Direct Gemini API fallback:', err);
     }
   }
 
@@ -101,7 +94,7 @@ Format response strictly as JSON with keys:
 }
 
 /**
- * 2. Writing Assistant: Tries FastAPI dynamic backend first, falls back to direct Claude API
+ * 2. Writing Assistant: Powered by Google Gemini
  */
 export async function correctGermanText(
   rawText: string,
@@ -173,7 +166,7 @@ function generateOfflineTutorResponse(
   scenario: ScenarioMode
 ): AITutorResponse {
   return {
-    germanReply: `Hallo! (Level ${level}) Das ist ein sehr guter Satz. Wir üben jetzt für das Szenario '${scenario}'.`,
+    germanReply: `Hallo! (Gemini Level ${level}) Das ist ein sehr guter Satz. Wir üben jetzt für das Szenario '${scenario}'.`,
     englishTranslation: `Hello! (Level ${level}) That is a very good sentence. We are now practicing for scenario '${scenario}'.`,
     grammarCorrections: [],
     vocabularyTips: ['Key A1 word: "die Sprache" = language.'],
