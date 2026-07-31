@@ -1,6 +1,8 @@
 import type { GermanLevel, ScenarioMode } from '../types';
 
-const BACKEND_API_URL = import.meta.env.VITE_BACKEND_API_URL || "http://localhost:8000/api";
+const BACKEND_API_URL =
+  import.meta.env.VITE_BACKEND_API_URL ||
+  (import.meta.env.PROD ? '/api' : 'http://localhost:8000/api');
 const DIRECT_GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY || import.meta.env.VITE_GOOGLE_API_KEY || "";
 
 export interface AITutorResponse {
@@ -143,9 +145,23 @@ export async function queryRAGKnowledgeBase(queryText: string) {
 }
 
 /**
- * 4. Speech Evaluation
+ * 4. Speech Evaluation — Gemini via FastAPI
  */
-export async function evaluateSpeakingSubmission(transcript: string): Promise<SpeakingFeedbackResponse> {
+export async function evaluateSpeakingSubmission(
+  transcript: string,
+  prompt?: string
+): Promise<SpeakingFeedbackResponse> {
+  try {
+    const res = await fetch(`${BACKEND_API_URL}/speaking/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript, prompt }),
+    });
+    if (res.ok) return await res.json();
+  } catch (err) {
+    console.log('Speaking API offline, using fallback:', err);
+  }
+
   return {
     grammarScore: 92,
     pronunciationScore: 88,

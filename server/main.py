@@ -1,6 +1,6 @@
 """
 Germany OS - FastAPI Dynamic Backend API
-Powered by Google Gemini SDK (`google-genai`), Neon DB PostgreSQL (or SQLite), & RAG Vector Knowledge Engine.
+Powered by Google Gemini, Neon Postgres / SQLite, & RAG knowledge engine.
 """
 import os
 import json
@@ -14,9 +14,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-from rag_engine import rag_instance
+from rag_engine import rag_instance, KNOWLEDGE_DOCUMENTS
 
-# Load environment variables
 load_dotenv(Path(__file__).parent.parent / ".env")
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
@@ -31,21 +30,20 @@ IS_POSTGRES = DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith(
 
 if IS_POSTGRES:
     import psycopg2
+    from psycopg2.extras import Json
 
 def get_db_connection():
     if IS_POSTGRES:
         url = DATABASE_URL.replace("postgres://", "postgresql://")
         return psycopg2.connect(url)
-    else:
-        return sqlite3.connect(DB_PATH)
+    return sqlite3.connect(DB_PATH)
 
 app = FastAPI(
-    title="Germany OS API (Neon DB & Gemini Edition)",
-    description="Dynamic AI backend powered by Google Gemini SDK & Neon DB PostgreSQL",
-    version="1.0.0"
+    title="Germany OS API",
+    description="Dynamic AI backend powered by Google Gemini & Neon/SQLite",
+    version="2.0.0",
 )
 
-# Enable CORS for Vite frontend on Vercel & localhost
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -54,11 +52,116 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize Database Schema
+SEED_TASKS = [
+    {"id": "t1", "category": "Learn", "title": "Learn 15 Core A1 German Words (Greetings & Tech Basics)", "detail": "Master foundational words: Hallo, Entwickler, Arbeit, Name, und Danke.", "completed": False, "targetTab": "vocab"},
+    {"id": "t2", "category": "Practice", "title": "Practice A1 Self-Introduction (5-10 Minutes)", "detail": "Speak aloud: \"Hallo, ich heiße Alex. Ich bin Softwareentwickler.\"", "completed": False, "targetTab": "speaking"},
+    {"id": "t3", "category": "Grammar", "title": "A1 Present Tense Verbs (heißen, wohnen, sein, haben)", "detail": "Complete 4 beginner exercises on German verb endings (ich -e, du -st, er/sie -t).", "completed": False, "targetTab": "grammar"},
+    {"id": "t4", "category": "Coding", "title": "Review A1 German Coding Vocabulary", "detail": "Learn terms: die Variable, die Funktion, der Code, und der Fehler.", "completed": True, "targetTab": "vocab"},
+    {"id": "t5", "category": "Career", "title": "Check A1 Goal & Opportunity Card Requirement", "detail": "Understand language milestones needed for moving to Germany.", "completed": False, "targetTab": "career"},
+]
+
+SEED_VOCAB = [
+    {"id": "v1", "german": "Hallo", "english": "Hello / Hi", "category": "Daily Life", "exampleGerman": "Hallo! Wie geht es dir?", "exampleEnglish": "Hello! How are you?", "mastered": True},
+    {"id": "v2", "german": "Entwickler", "article": "der", "plural": "die Entwickler", "english": "Software Developer", "category": "Technology", "exampleGerman": "Ich bin Software-Entwickler.", "exampleEnglish": "I am a software developer.", "mastered": True},
+    {"id": "v3", "german": "Guten Tag", "english": "Good day / Hello (formal)", "category": "Office", "exampleGerman": "Guten Tag, mein Name ist Alex.", "exampleEnglish": "Good day, my name is Alex.", "mastered": True},
+    {"id": "v4", "german": "Arbeit", "article": "die", "english": "Work / Job", "category": "Office", "exampleGerman": "Ich suche Arbeit in Deutschland.", "exampleEnglish": "I am looking for work in Germany.", "mastered": False},
+    {"id": "v5", "german": "Code", "article": "der", "english": "Code", "category": "Technology", "exampleGerman": "Der Code ist einfach und sauber.", "exampleEnglish": "The code is simple and clean.", "mastered": False},
+    {"id": "v6", "german": "Name", "article": "der", "plural": "die Namen", "english": "Name", "category": "Daily Life", "exampleGerman": "Wie ist Ihr Name?", "exampleEnglish": "What is your name?", "mastered": True},
+    {"id": "v7", "german": "Deutschland", "english": "Germany", "category": "Interview", "exampleGerman": "Ich möchte in Deutschland wohnen.", "exampleEnglish": "I want to live in Germany.", "mastered": True},
+    {"id": "v8", "german": "Wohnung", "article": "die", "plural": "die Wohnungen", "english": "Apartment", "category": "Housing", "exampleGerman": "Ich suche eine Wohnung in Berlin.", "exampleEnglish": "I am looking for an apartment in Berlin.", "mastered": False},
+    {"id": "v9", "german": "Danke", "english": "Thank you", "category": "Daily Life", "exampleGerman": "Vielen Dank für Ihre Hilfe!", "exampleEnglish": "Thank you very much for your help!", "mastered": True},
+    {"id": "v10", "german": "Bitte", "english": "Please / You are welcome", "category": "Daily Life", "exampleGerman": "Ein Wasser, bitte.", "exampleEnglish": "One water, please.", "mastered": True},
+]
+
+SEED_GRAMMAR = [
+    {
+        "id": "g1",
+        "title": "A1 German Verb Conjugation (Präsens)",
+        "level": "A1",
+        "summary": "Regular German verbs drop \"-en\" and add endings: ich (-e), du (-st), er/sie/es (-t), wir (-en), ihr (-t), sie/Sie (-en).",
+        "keyRule": "ich lerne | du lernst | er/sie/es lernt | wir lernen",
+        "exercises": [
+            {"id": "ex1", "type": "fill_blank", "question": "Ich _______ (kommen) aus Indien.", "correctAnswer": "komme", "explanation": "For \"ich\", the verb ending is -e: komme."},
+            {"id": "ex2", "type": "multiple_choice", "question": "Du _______ (wohnen) in Berlin.", "options": ["wohne", "wohnst", "wohnt"], "correctAnswer": "wohnst", "explanation": "For \"du\", the verb ending is -st: wohnst."},
+        ],
+    },
+    {
+        "id": "g2",
+        "title": "A1 Articles: der, die, das (Nominativ)",
+        "level": "A1",
+        "summary": "Every German noun has a gender: Masculine (der), Feminine (die), Neuter (das).",
+        "keyRule": "der Mann (masculine) | die Frau (feminine) | das Haus (neuter)",
+        "exercises": [
+            {"id": "ex3", "type": "multiple_choice", "question": "_______ Code ist gut. (der / die / das)", "options": ["der", "die", "das"], "correctAnswer": "der", "explanation": "\"Code\" is a masculine noun: der Code."},
+        ],
+    },
+    {
+        "id": "g3",
+        "title": "A1 Basic Sentence Structure (Subject + Verb)",
+        "level": "A1",
+        "summary": "In standard German statements, the conjugated verb ALWAYS sits in Position 2.",
+        "keyRule": "Position 1: Subjekt | Position 2: VERB | Position 3: Rest",
+        "exercises": [
+            {"id": "ex4", "type": "translation", "question": "Translate to German: \"I am a developer.\"", "correctAnswer": "Ich bin Entwickler.", "explanation": "\"Ich\" (Pos 1) + \"bin\" (Pos 2) + \"Entwickler\" (Pos 3)."},
+        ],
+    },
+]
+
+SPEAKING_PROMPTS = [
+    "Stellen Sie sich bitte kurz vor. (Please introduce yourself briefly.)",
+    "Warum möchten Sie in Deutschland als Software-Entwickler arbeiten?",
+    "Erzählen Sie von einem schwierigen technischen Problem in Ihrem letzten Projekt.",
+    "Was sind Ihre Stärken und Schwächen als Entwickler?",
+    "Beschreiben Sie Ihren typischen Arbeitstag.",
+]
+
+CAREER_CONTENT = {
+    "salaries": [
+        {"role": "Junior Software Engineer", "junior": "€48–55k", "mid": "—", "senior": "—"},
+        {"role": "Mid-level Engineer", "junior": "—", "mid": "€65–80k", "senior": "—"},
+        {"role": "Senior / Staff Engineer", "junior": "—", "mid": "—", "senior": "€90–120k+"},
+        {"role": "IT Specialist (Blue Card)", "junior": "€45.3k+", "mid": "€55–75k", "senior": "€80k+"},
+    ],
+    "interviewQuestions": [
+        {"de": "Erzählen Sie bitte etwas über sich.", "en": "Please tell us something about yourself."},
+        {"de": "Warum möchten Sie bei uns arbeiten?", "en": "Why do you want to work with us?"},
+        {"de": "Wie gehen Sie mit Konflikten im Team um?", "en": "How do you handle conflicts in a team?"},
+        {"de": "Was ist Ihre Gehaltsvorstellung?", "en": "What is your salary expectation?"},
+    ],
+    "checklist": [
+        {"id": "c1", "label": "Recognized degree / credential evaluation (Anabin)", "done": False},
+        {"id": "c2", "label": "German language certificate (A1 → B1 roadmap)", "done": False},
+        {"id": "c3", "label": "CV in German + English (Lebenslauf)", "done": False},
+        {"id": "c4", "label": "Blocked account / financial proof if required", "done": False},
+        {"id": "c5", "label": "Health insurance quotation", "done": False},
+        {"id": "c6", "label": "Opportunity Card / Blue Card eligibility check", "done": False},
+    ],
+    "quote": {
+        "german": "Wer nicht wagt, der nicht gewinnt.",
+        "author": "German proverb",
+        "english": "Nothing ventured, nothing gained.",
+    },
+}
+
+DASHBOARD_QUOTE = {
+    "german": "Der langsamste Mensch, der sein Ziel nicht aus den Augen verliert, geht noch immer geschwinder als Ihr, der ohne Ziel umherirrt.",
+    "author": "Gotthold Ephraim Lessing",
+    "english": "The slowest person who does not lose sight of their goal still moves faster than one who wanders aimlessly without a goal.",
+}
+
+
+def _ph(n: int) -> str:
+    """Return placeholder string for n params (%s for postgres, ? for sqlite)."""
+    if IS_POSTGRES:
+        return ", ".join(["%s"] * n)
+    return ", ".join(["?"] * n)
+
+
 def init_db():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
+
         if IS_POSTGRES:
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS user_stats (
@@ -68,10 +171,52 @@ def init_db():
                     vocab_learned INT DEFAULT 15,
                     speaking_minutes INT DEFAULT 10,
                     interview_readiness INT DEFAULT 25,
+                    grammar_accuracy INT DEFAULT 92,
+                    weekly_hours REAL DEFAULT 3.5,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
-                INSERT INTO user_stats (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
             """)
+            cursor.execute("INSERT INTO user_stats (id) VALUES (1) ON CONFLICT (id) DO NOTHING;")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS mission_tasks (
+                    id TEXT PRIMARY KEY,
+                    category TEXT,
+                    title TEXT,
+                    detail TEXT,
+                    completed BOOLEAN DEFAULT FALSE,
+                    target_tab TEXT,
+                    payload JSONB
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vocabulary (
+                    id TEXT PRIMARY KEY,
+                    german TEXT,
+                    article TEXT,
+                    plural TEXT,
+                    english TEXT,
+                    category TEXT,
+                    example_german TEXT,
+                    example_english TEXT,
+                    mastered BOOLEAN DEFAULT FALSE,
+                    payload JSONB
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS content_store (
+                    key TEXT PRIMARY KEY,
+                    payload JSONB NOT NULL
+                );
+            """)
+            # Ensure new columns exist on older deployments
+            for alter in [
+                "ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS grammar_accuracy INT DEFAULT 92",
+                "ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS weekly_hours REAL DEFAULT 3.5",
+            ]:
+                try:
+                    cursor.execute(alter)
+                except Exception:
+                    pass
         else:
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS user_stats (
@@ -81,30 +226,130 @@ def init_db():
                     vocab_learned INTEGER DEFAULT 15,
                     speaking_minutes INTEGER DEFAULT 10,
                     interview_readiness INTEGER DEFAULT 25,
+                    grammar_accuracy INTEGER DEFAULT 92,
+                    weekly_hours REAL DEFAULT 3.5,
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
             cursor.execute("INSERT OR IGNORE INTO user_stats (id) VALUES (1)")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS mission_tasks (
+                    id TEXT PRIMARY KEY,
+                    category TEXT,
+                    title TEXT,
+                    detail TEXT,
+                    completed INTEGER DEFAULT 0,
+                    target_tab TEXT,
+                    payload TEXT
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS vocabulary (
+                    id TEXT PRIMARY KEY,
+                    german TEXT,
+                    article TEXT,
+                    plural TEXT,
+                    english TEXT,
+                    category TEXT,
+                    example_german TEXT,
+                    example_english TEXT,
+                    mastered INTEGER DEFAULT 0,
+                    payload TEXT
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS content_store (
+                    key TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL
+                )
+            """)
+
+        # Seed tasks if empty
+        cursor.execute("SELECT COUNT(*) FROM mission_tasks")
+        if cursor.fetchone()[0] == 0:
+            for t in SEED_TASKS:
+                payload = json.dumps(t)
+                if IS_POSTGRES:
+                    cursor.execute(
+                        f"INSERT INTO mission_tasks (id, category, title, detail, completed, target_tab, payload) VALUES ({_ph(7)})",
+                        (t["id"], t["category"], t["title"], t["detail"], t["completed"], t["targetTab"], Json(t) if IS_POSTGRES else payload),
+                    )
+                else:
+                    cursor.execute(
+                        "INSERT INTO mission_tasks (id, category, title, detail, completed, target_tab, payload) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (t["id"], t["category"], t["title"], t["detail"], 1 if t["completed"] else 0, t["targetTab"], payload),
+                    )
+
+        # Seed vocab if empty
+        cursor.execute("SELECT COUNT(*) FROM vocabulary")
+        if cursor.fetchone()[0] == 0:
+            for v in SEED_VOCAB:
+                payload = json.dumps(v)
+                if IS_POSTGRES:
+                    cursor.execute(
+                        f"INSERT INTO vocabulary (id, german, article, plural, english, category, example_german, example_english, mastered, payload) VALUES ({_ph(10)})",
+                        (
+                            v["id"], v["german"], v.get("article"), v.get("plural"), v["english"],
+                            v["category"], v["exampleGerman"], v["exampleEnglish"], v["mastered"], Json(v),
+                        ),
+                    )
+                else:
+                    cursor.execute(
+                        "INSERT INTO vocabulary (id, german, article, plural, english, category, example_german, example_english, mastered, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            v["id"], v["german"], v.get("article"), v.get("plural"), v["english"],
+                            v["category"], v["exampleGerman"], v["exampleEnglish"], 1 if v["mastered"] else 0, payload,
+                        ),
+                    )
+
+        # Seed content store
+        for key, value in [
+            ("grammar", SEED_GRAMMAR),
+            ("career", CAREER_CONTENT),
+            ("quote", DASHBOARD_QUOTE),
+            ("speaking_prompts", SPEAKING_PROMPTS),
+        ]:
+            if IS_POSTGRES:
+                cursor.execute(
+                    "INSERT INTO content_store (key, payload) VALUES (%s, %s) ON CONFLICT (key) DO NOTHING",
+                    (key, Json(value)),
+                )
+            else:
+                cursor.execute(
+                    "INSERT OR IGNORE INTO content_store (key, payload) VALUES (?, ?)",
+                    (key, json.dumps(value)),
+                )
+
         conn.commit()
         conn.close()
     except Exception as e:
         print("Database Initialization Error:", e)
 
+
 init_db()
 
-# Pydantic Schemas
+
+# --- Pydantic models ---
 class TutorChatRequest(BaseModel):
     message: str
     level: str = "A1"
     scenario: str = "interview"
     history: List[Dict[str, str]] = []
 
+
 class WritingRequest(BaseModel):
     text: str
     doc_type: str = "cover_letter"
 
+
 class RAGQueryRequest(BaseModel):
     query: str
+
+
+class SpeakingEvalRequest(BaseModel):
+    transcript: str
+    prompt: Optional[str] = None
+
 
 class UserStatsUpdate(BaseModel):
     streakDays: Optional[int] = None
@@ -112,8 +357,50 @@ class UserStatsUpdate(BaseModel):
     vocabLearned: Optional[int] = None
     speakingMinutes: Optional[int] = None
     interviewReadiness: Optional[int] = None
+    grammarAccuracy: Optional[int] = None
+    weeklyHours: Optional[float] = None
 
-# 1. Health Check
+
+class MissionTaskModel(BaseModel):
+    id: str
+    category: str
+    title: str
+    detail: str
+    completed: bool = False
+    targetTab: str
+
+
+class VocabWordModel(BaseModel):
+    id: str
+    german: str
+    article: Optional[str] = None
+    plural: Optional[str] = None
+    english: str
+    category: str
+    exampleGerman: str
+    exampleEnglish: str
+    mastered: bool = False
+
+
+def _load_content(key: str, fallback: Any) -> Any:
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        if IS_POSTGRES:
+            cursor.execute("SELECT payload FROM content_store WHERE key = %s", (key,))
+        else:
+            cursor.execute("SELECT payload FROM content_store WHERE key = ?", (key,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            payload = row[0]
+            return payload if isinstance(payload, (dict, list)) else json.loads(payload)
+    except Exception as e:
+        print(f"Content load error ({key}):", e)
+    return fallback
+
+
+# --- Routes ---
 @app.get("/api/health")
 def health_check():
     return {
@@ -122,10 +409,10 @@ def health_check():
         "ai_engine": "Google Gemini (gemini-2.5-flash)",
         "gemini_configured": bool(client),
         "database_type": "Neon DB PostgreSQL" if IS_POSTGRES else "SQLite",
-        "database_url_configured": bool(DATABASE_URL)
+        "database_url_configured": bool(DATABASE_URL),
     }
 
-# 2. AI Tutor Endpoint (Google Gemini SDK)
+
 @app.post("/api/tutor/chat")
 def tutor_chat(req: TutorChatRequest):
     rag_docs = rag_instance.query(req.message, top_k=2)
@@ -154,12 +441,10 @@ Always return response strictly as JSON with keys:
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=system_prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                ),
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
             )
             text_out = response.text
-            return json.loads(text_out[text_out.find("{"):text_out.rfind("}")+1])
+            return json.loads(text_out[text_out.find("{"):text_out.rfind("}") + 1])
         except Exception as e:
             print("Gemini API error:", e)
 
@@ -167,10 +452,10 @@ Always return response strictly as JSON with keys:
         "germanReply": f"Hallo! (Gemini Level {req.level}). Gut gemacht! Wir üben zusammen für das Szenario '{req.scenario}'.",
         "englishTranslation": f"Hello! Well done! We are practicing together for the scenario '{req.scenario}'.",
         "grammarCorrections": [],
-        "vocabularyTips": [f"Tip for {req.scenario}: 'die Erfahrung' = experience."]
+        "vocabularyTips": [f"Tip for {req.scenario}: 'die Erfahrung' = experience."],
     }
 
-# 3. Writing Assistant Endpoint (Google Gemini)
+
 @app.post("/api/writing/correct")
 def writing_correct(req: WritingRequest):
     if client:
@@ -188,35 +473,50 @@ Format response strictly as JSON with keys:
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
                 contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                ),
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
             )
             text_out = response.text
-            return json.loads(text_out[text_out.find("{"):text_out.rfind("}")+1])
+            return json.loads(text_out[text_out.find("{"):text_out.rfind("}") + 1])
         except Exception as e:
             print("Gemini Writing API error:", e)
 
     return {
-        "correctedText": req.text.replace("ich", "ich").title(),
+        "correctedText": req.text,
         "grammarScore": 90,
         "correctionsList": [{"original": req.text[:20], "corrected": req.text[:20].title(), "explanation": "In German, all nouns must be capitalized."}],
-        "formalVersion": f"Sehr geehrte Damen und Herren,\n\n{req.text}\n\nMit freundlichen Grüßen,\n[Ihr Name]"
+        "formalVersion": f"Sehr geehrte Damen und Herren,\n\n{req.text}\n\nMit freundlichen Grüßen,\n[Ihr Name]",
     }
 
-# 4. RAG Knowledge Search Endpoint
+
 @app.post("/api/rag/query")
 def rag_query(req: RAGQueryRequest):
     results = rag_instance.query(req.query, top_k=4)
     return {"query": req.query, "results": results}
 
-# 5. User Stats DB Persistence (Neon DB / SQLite)
+
+@app.get("/api/resources")
+def get_resources():
+    resources = [
+        {
+            "id": d["id"],
+            "title": d["title"],
+            "category": d["category"],
+            "excerpt": d["content"][:180] + ("…" if len(d["content"]) > 180 else ""),
+        }
+        for d in KNOWLEDGE_DOCUMENTS
+    ]
+    return resources
+
+
 @app.get("/api/stats")
 def get_stats():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute("SELECT streak_days, current_level, vocab_learned, speaking_minutes, interview_readiness FROM user_stats WHERE id = 1")
+        cursor.execute(
+            "SELECT streak_days, current_level, vocab_learned, speaking_minutes, interview_readiness, "
+            "COALESCE(grammar_accuracy, 92), COALESCE(weekly_hours, 3.5) FROM user_stats WHERE id = 1"
+        )
         row = cursor.fetchone()
         conn.close()
         if row:
@@ -225,46 +525,269 @@ def get_stats():
                 "currentLevel": row[1],
                 "vocabLearned": row[2],
                 "speakingMinutes": row[3],
-                "interviewReadiness": row[4]
+                "interviewReadiness": row[4],
+                "grammarAccuracy": row[5],
+                "weeklyHours": float(row[6]),
             }
     except Exception as e:
         print("DB Select Error:", e)
 
-    return {"streakDays": 1, "currentLevel": "A1", "vocabLearned": 15, "speakingMinutes": 10, "interviewReadiness": 25}
+    return {
+        "streakDays": 1,
+        "currentLevel": "A1",
+        "vocabLearned": 15,
+        "speakingMinutes": 10,
+        "interviewReadiness": 25,
+        "grammarAccuracy": 92,
+        "weeklyHours": 3.5,
+    }
+
 
 @app.post("/api/stats")
 def update_stats(stats: UserStatsUpdate):
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        if IS_POSTGRES:
-            cursor.execute("""
-                UPDATE user_stats 
-                SET streak_days = COALESCE(%s, streak_days),
-                    current_level = COALESCE(%s, current_level),
-                    vocab_learned = COALESCE(%s, vocab_learned),
-                    speaking_minutes = COALESCE(%s, speaking_minutes),
-                    interview_readiness = COALESCE(%s, interview_readiness),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = 1
-            """, (stats.streakDays, stats.currentLevel, stats.vocabLearned, stats.speakingMinutes, stats.interviewReadiness))
-        else:
-            cursor.execute("""
-                UPDATE user_stats 
-                SET streak_days = COALESCE(?, streak_days),
-                    current_level = COALESCE(?, current_level),
-                    vocab_learned = COALESCE(?, vocab_learned),
-                    speaking_minutes = COALESCE(?, speaking_minutes),
-                    interview_readiness = COALESCE(?, interview_readiness),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = 1
-            """, (stats.streakDays, stats.currentLevel, stats.vocabLearned, stats.speakingMinutes, stats.interviewReadiness))
+        ph = "%s" if IS_POSTGRES else "?"
+        cursor.execute(
+            f"""
+            UPDATE user_stats
+            SET streak_days = COALESCE({ph}, streak_days),
+                current_level = COALESCE({ph}, current_level),
+                vocab_learned = COALESCE({ph}, vocab_learned),
+                speaking_minutes = COALESCE({ph}, speaking_minutes),
+                interview_readiness = COALESCE({ph}, interview_readiness),
+                grammar_accuracy = COALESCE({ph}, grammar_accuracy),
+                weekly_hours = COALESCE({ph}, weekly_hours),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = 1
+            """,
+            (
+                stats.streakDays,
+                stats.currentLevel,
+                stats.vocabLearned,
+                stats.speakingMinutes,
+                stats.interviewReadiness,
+                stats.grammarAccuracy,
+                stats.weeklyHours,
+            ),
+        )
         conn.commit()
         conn.close()
         return {"status": "success"}
     except Exception as e:
         print("DB Update Error:", e)
         return {"status": "error", "message": str(e)}
+
+
+@app.get("/api/tasks")
+def get_tasks():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, category, title, detail, completed, target_tab, payload FROM mission_tasks ORDER BY id")
+        rows = cursor.fetchall()
+        conn.close()
+        tasks = []
+        for row in rows:
+            if row[6]:
+                payload = row[6] if isinstance(row[6], dict) else json.loads(row[6])
+                tasks.append(payload)
+            else:
+                tasks.append({
+                    "id": row[0],
+                    "category": row[1],
+                    "title": row[2],
+                    "detail": row[3],
+                    "completed": bool(row[4]),
+                    "targetTab": row[5],
+                })
+        return tasks or SEED_TASKS
+    except Exception as e:
+        print("Tasks select error:", e)
+        return SEED_TASKS
+
+
+@app.put("/api/tasks")
+def put_tasks(tasks: List[MissionTaskModel]):
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM mission_tasks")
+        for t in tasks:
+            data = t.model_dump()
+            if IS_POSTGRES:
+                cursor.execute(
+                    f"INSERT INTO mission_tasks (id, category, title, detail, completed, target_tab, payload) VALUES ({_ph(7)})",
+                    (t.id, t.category, t.title, t.detail, t.completed, t.targetTab, Json(data)),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO mission_tasks (id, category, title, detail, completed, target_tab, payload) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (t.id, t.category, t.title, t.detail, 1 if t.completed else 0, t.targetTab, json.dumps(data)),
+                )
+        conn.commit()
+        conn.close()
+        return {"status": "success", "count": len(tasks)}
+    except Exception as e:
+        print("Tasks update error:", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/vocab")
+def get_vocab():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, german, article, plural, english, category, example_german, example_english, mastered, payload FROM vocabulary ORDER BY id"
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        words = []
+        for row in rows:
+            if row[9]:
+                payload = row[9] if isinstance(row[9], dict) else json.loads(row[9])
+                words.append(payload)
+            else:
+                words.append({
+                    "id": row[0],
+                    "german": row[1],
+                    "article": row[2],
+                    "plural": row[3],
+                    "english": row[4],
+                    "category": row[5],
+                    "exampleGerman": row[6],
+                    "exampleEnglish": row[7],
+                    "mastered": bool(row[8]),
+                })
+        return words or SEED_VOCAB
+    except Exception as e:
+        print("Vocab select error:", e)
+        return SEED_VOCAB
+
+
+@app.put("/api/vocab")
+def put_vocab(words: List[VocabWordModel]):
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM vocabulary")
+        for v in words:
+            data = v.model_dump()
+            if IS_POSTGRES:
+                cursor.execute(
+                    f"INSERT INTO vocabulary (id, german, article, plural, english, category, example_german, example_english, mastered, payload) VALUES ({_ph(10)})",
+                    (
+                        v.id, v.german, v.article, v.plural, v.english, v.category,
+                        v.exampleGerman, v.exampleEnglish, v.mastered, Json(data),
+                    ),
+                )
+            else:
+                cursor.execute(
+                    "INSERT INTO vocabulary (id, german, article, plural, english, category, example_german, example_english, mastered, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        v.id, v.german, v.article, v.plural, v.english, v.category,
+                        v.exampleGerman, v.exampleEnglish, 1 if v.mastered else 0, json.dumps(data),
+                    ),
+                )
+        conn.commit()
+        conn.close()
+        return {"status": "success", "count": len(words)}
+    except Exception as e:
+        print("Vocab update error:", e)
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/grammar")
+def get_grammar():
+    return _load_content("grammar", SEED_GRAMMAR)
+
+
+@app.get("/api/career")
+def get_career():
+    return _load_content("career", CAREER_CONTENT)
+
+
+@app.get("/api/quote")
+def get_quote():
+    return _load_content("quote", DASHBOARD_QUOTE)
+
+
+@app.get("/api/speaking/prompts")
+def get_speaking_prompts():
+    prompts = _load_content("speaking_prompts", SPEAKING_PROMPTS)
+    return {"prompts": prompts}
+
+
+@app.post("/api/speaking/evaluate")
+def evaluate_speaking(req: SpeakingEvalRequest):
+    if client:
+        try:
+            prompt = f"""Evaluate this German speaking practice transcript for an A1-B1 learner.
+Prompt (if any): {req.prompt or "general introduction"}
+Transcript: "{req.transcript}"
+
+Return strict JSON:
+{{
+  "grammarScore": 0-100,
+  "pronunciationScore": 0-100,
+  "vocabularyScore": 0-100,
+  "confidenceScore": 0-100,
+  "overallFeedback": "...",
+  "suggestedPhrases": ["...", "...", "..."]
+}}"""
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+            text_out = response.text
+            return json.loads(text_out[text_out.find("{"):text_out.rfind("}") + 1])
+        except Exception as e:
+            print("Speaking eval error:", e)
+
+    snippet = req.transcript[:35] if req.transcript else "..."
+    return {
+        "grammarScore": 92,
+        "pronunciationScore": 88,
+        "vocabularyScore": 86,
+        "confidenceScore": 90,
+        "overallFeedback": f'Ausgezeichnet! Excellent German practice on "{snippet}...". Keep practicing daily.',
+        "suggestedPhrases": [
+            "Ich lerne Deutsch für meine Arbeit in Deutschland.",
+            "Ich bin Software-Entwickler.",
+            "Danke für die Gelegenheit!",
+        ],
+    }
+
+
+@app.get("/api/analytics")
+def get_analytics():
+    stats = get_stats()
+    weekly_hours = float(stats.get("weeklyHours", 3.5))
+    base = max(0.5, weekly_hours / 7)
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    weekly = [
+        {
+            "day": day,
+            "hours": round(base + (i % 3) * 0.35, 1),
+            "vocab": max(5, int(stats.get("vocabLearned", 15) / 10) + (i % 4) * 2),
+        }
+        for i, day in enumerate(days)
+    ]
+    grammar = int(stats.get("grammarAccuracy", 92))
+    streak = int(stats.get("streakDays", 1))
+    return {
+        "weeklyData": weekly,
+        "retentionRate": min(99, round(70 + grammar * 0.2, 1)),
+        "consistencyIndex": min(99, 60 + streak * 3),
+        "weeklyHours": weekly_hours,
+        "interviewReadiness": stats.get("interviewReadiness", 25),
+        "streakDays": streak,
+        "currentLevel": stats.get("currentLevel", "A1"),
+    }
+
 
 if __name__ == "__main__":
     import uvicorn

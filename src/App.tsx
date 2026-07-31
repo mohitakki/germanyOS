@@ -1,6 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { NavTab, UserStats, MissionTask, VocabWord, GrammarTopic, RAGResource } from './types';
-import { loadStats, saveStats, loadTasks, saveTasks, loadVocab, saveVocab, loadGrammar, loadRAGResources } from './services/storageService';
+import {
+  fetchStatsFromApi,
+  persistStatsToApi,
+  fetchTasksFromApi,
+  persistTasksToApi,
+  fetchVocabFromApi,
+  persistVocabToApi,
+  fetchGrammarFromApi,
+  fetchResourcesFromApi,
+} from './services/apiService';
+import { loadStats, loadTasks, loadVocab, loadGrammar, loadRAGResources } from './services/storageService';
+import { ThemeProvider } from './context/ThemeContext';
 
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
@@ -15,26 +26,62 @@ import { CareerHub } from './components/CareerHub';
 import { KnowledgeBase } from './components/KnowledgeBase';
 import { Analytics } from './components/Analytics';
 
-export const App: React.FC = () => {
+const AppShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [stats, setStats] = useState<UserStats>(loadStats);
   const [tasks, setTasks] = useState<MissionTask[]>(loadTasks);
   const [vocabList, setVocabList] = useState<VocabWord[]>(loadVocab);
-  const [grammarTopics] = useState<GrammarTopic[]>(loadGrammar);
-  const [ragResources] = useState<RAGResource[]>(loadRAGResources);
+  const [grammarTopics, setGrammarTopics] = useState<GrammarTopic[]>(loadGrammar);
+  const [ragResources, setRagResources] = useState<RAGResource[]>(loadRAGResources);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const allowPersist = useRef(false);
 
   useEffect(() => {
-    saveStats(stats);
-  }, [stats]);
+    let cancelled = false;
+    (async () => {
+      const [nextStats, nextTasks, nextVocab, nextGrammar, nextResources] = await Promise.all([
+        fetchStatsFromApi(),
+        fetchTasksFromApi(),
+        fetchVocabFromApi(),
+        fetchGrammarFromApi(),
+        fetchResourcesFromApi(),
+      ]);
+      if (cancelled) return;
+      setStats(nextStats);
+      setTasks(nextTasks);
+      setVocabList(nextVocab);
+      setGrammarTopics(nextGrammar);
+      setRagResources(nextResources);
+      setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-    saveTasks(tasks);
-  }, [tasks]);
+    if (!hydrated) return;
+    const timer = window.setTimeout(() => {
+      allowPersist.current = true;
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [hydrated]);
 
   useEffect(() => {
-    saveVocab(vocabList);
-  }, [vocabList]);
+    if (!hydrated || !allowPersist.current) return;
+    void persistStatsToApi(stats);
+  }, [stats, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || !allowPersist.current) return;
+    void persistTasksToApi(tasks);
+  }, [tasks, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || !allowPersist.current) return;
+    void persistVocabToApi(vocabList);
+  }, [vocabList, hydrated]);
 
   const handleToggleTask = (taskId: string) => {
     setTasks((prev) =>
@@ -43,20 +90,20 @@ export const App: React.FC = () => {
   };
 
   const handleToggleVocabMastered = (vocabId: string) => {
-    setVocabList((prev) =>
-      prev.map((v) => (v.id === vocabId ? { ...v, mastered: !v.mastered } : v))
-    );
-    const newMastered = vocabList.filter(v => v.mastered).length;
-    setStats((prev) => ({ ...prev, vocabLearned: newMastered * 10 + 400 }));
+    setVocabList((prev) => {
+      const next = prev.map((v) => (v.id === vocabId ? { ...v, mastered: !v.mastered } : v));
+      const masteredCount = next.filter((v) => v.mastered).length;
+      setStats((s) => ({ ...s, vocabLearned: masteredCount * 10 + 400 }));
+      return next;
+    });
   };
 
-  const completedTasksCount = tasks.filter(t => t.completed).length;
+  const completedTasksCount = tasks.filter((t) => t.completed).length;
   const uncompletedTasksCount = tasks.length - completedTasksCount;
 
   return (
-    <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
-      {/* Top Status & Streak Header */}
-      <Navbar 
+    <div className="app-shell min-h-screen flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
+      <Navbar
         stats={stats}
         completedTasksCount={completedTasksCount}
         totalTasksCount={tasks.length}
@@ -64,7 +111,6 @@ export const App: React.FC = () => {
       />
 
       <div className="flex flex-1 relative">
-        {/* Essentialist Sidebar */}
         <Sidebar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -73,7 +119,6 @@ export const App: React.FC = () => {
           setIsOpenOnMobile={setIsMobileMenuOpen}
         />
 
-        {/* Main Content Workspace */}
         <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
           {activeTab === 'dashboard' && (
             <Dashboard
@@ -94,7 +139,13 @@ export const App: React.FC = () => {
 
           {activeTab === 'tutor' && <AITutor />}
 
-          {activeTab === 'speaking' && <SpeakingPractice />}
+          {activeTab === 'speaking' && (
+            <SpeakingPractice
+              onMinutesLogged={(mins) =>
+                setStats((s) => ({ ...s, speakingMinutes: s.speakingMinutes + mins }))
+              }
+            />
+          )}
 
           {activeTab === 'vocab' && (
             <VocabularySystem
@@ -117,5 +168,11 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <ThemeProvider>
+    <AppShell />
+  </ThemeProvider>
+);
 
 export default App;

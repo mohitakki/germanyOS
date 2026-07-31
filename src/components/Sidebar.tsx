@@ -54,16 +54,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* iPad / Mobile Backdrop Overlay */}
       {isOpenOnMobile && (
         <div
-          className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-40 lg:hidden transition-opacity"
+          className="fixed inset-0 backdrop-blur-sm z-40 lg:hidden transition-opacity"
+          style={{ background: 'var(--overlay)' }}
           onClick={() => setIsOpenOnMobile && setIsOpenOnMobile(false)}
         />
       )}
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed lg:sticky top-16 left-0 z-50 lg:z-30 w-72 lg:w-64 h-[calc(100vh-4rem)] border-r border-slate-800/80 bg-slate-950/95 lg:bg-slate-950/60 backdrop-blur-xl flex flex-col justify-between transition-transform duration-300 ${
+        className={`fixed lg:sticky top-16 left-0 z-50 lg:z-30 w-72 lg:w-64 h-[calc(100vh-4rem)] border-r border-[var(--border)] flex flex-col justify-between transition-transform duration-300 backdrop-blur-xl ${
           isOpenOnMobile ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
+        style={{ background: 'var(--sidebar-bg, var(--glass-bg))' }}
       >
         {/* Top Header on iPad overlay */}
         <div className="flex items-center justify-between p-4 border-b border-slate-800/80 lg:hidden">

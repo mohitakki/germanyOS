@@ -87,7 +87,7 @@ export interface UserStats {
 export interface RAGResource {
   id: string;
   title: string;
-  category: 'Goethe' | 'DW Learn' | 'Grammar Book' | 'Visa Document' | 'Interview Notes';
+  category: string;
   excerpt: string;
   url?: string;
 }

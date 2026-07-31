@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { UserStats, MissionTask, NavTab } from '../types';
+import { fetchDashboardQuote } from '../services/apiService';
 import { 
   Flame, 
   BookMarked, 
@@ -25,11 +26,15 @@ export const Dashboard: React.FC<DashboardProps> = ({ stats, tasks, onToggleTask
   const completedCount = tasks.filter(t => t.completed).length;
   const progressPercent = Math.round((completedCount / (tasks.length || 1)) * 100);
 
-  const dailyQuote = {
+  const [dailyQuote, setDailyQuote] = useState({
     german: "Der langsamste Mensch, der sein Ziel nicht aus den Augen verliert, geht noch immer geschwinder als Ihr, der ohne Ziel umherirrt.",
     author: "Gotthold Ephraim Lessing",
     english: "The slowest person who does not lose sight of their goal still moves faster than one who wanders aimlessly without a goal."
-  };
+  });
+
+  useEffect(() => {
+    void fetchDashboardQuote().then(setDailyQuote);
+  }, []);
 
   return (
     <div className="space-y-6">

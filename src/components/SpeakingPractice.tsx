@@ -1,27 +1,38 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { SpeakingFeedbackResponse } from '../services/aiService';
 import { evaluateSpeakingSubmission } from '../services/aiService';
+import { fetchSpeakingPrompts } from '../services/apiService';
 import { Mic, MicOff, Volume2, Sparkles, Award, RefreshCw } from 'lucide-react';
 
-export const SpeakingPractice: React.FC = () => {
+interface SpeakingPracticeProps {
+  onMinutesLogged?: (minutes: number) => void;
+}
+
+export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLogged }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [feedback, setFeedback] = useState<SpeakingFeedbackResponse | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-
-  const samplePrompts = [
-    "Stellen Sie sich bitte kurz vor. (Please introduce yourself briefly.)",
-    "Warum möchten Sie in Deutschland als Software-Entwickler arbeiten?",
-    "Erzählen Sie von einem schwierigen technischen Problem in Ihrem letzten Projekt.",
-  ];
-
+  const [samplePrompts, setSamplePrompts] = useState<string[]>([
+    'Stellen Sie sich bitte kurz vor. (Please introduce yourself briefly.)',
+  ]);
   const [selectedPrompt, setSelectedPrompt] = useState(samplePrompts[0]);
+
+  useEffect(() => {
+    void fetchSpeakingPrompts().then((prompts) => {
+      if (prompts.length) {
+        setSamplePrompts(prompts);
+        setSelectedPrompt(prompts[0]);
+      }
+    });
+  }, []);
 
   const toggleRecording = () => {
     if (isRecording) {
       setIsRecording(false);
       if (transcript.length > 5) {
-        handleEvaluate(transcript);
+        void handleEvaluate(transcript);
+        onMinutesLogged?.(1);
       }
     } else {
       setIsRecording(true);
@@ -33,7 +44,8 @@ export const SpeakingPractice: React.FC = () => {
 
   const startSTT = () => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
       recognition.lang = 'de-DE';
       recognition.continuous = true;
@@ -50,14 +62,16 @@ export const SpeakingPractice: React.FC = () => {
       recognition.start();
     } else {
       setTimeout(() => {
-        setTranscript('Ich heiße Alex. Ich habe fünf Jahre Erfahrung in Python und React. Ich möchte nach Berlin ziehen, weil Deutschland tolle Karrierechancen hat.');
+        setTranscript(
+          'Ich heiße Alex. Ich habe fünf Jahre Erfahrung in Python und React. Ich möchte nach Berlin ziehen, weil Deutschland tolle Karrierechancen hat.'
+        );
       }, 1500);
     }
   };
 
   const handleEvaluate = async (textToEval: string) => {
     setAnalyzing(true);
-    const res = await evaluateSpeakingSubmission(textToEval);
+    const res = await evaluateSpeakingSubmission(textToEval, selectedPrompt);
     setFeedback(res);
     setAnalyzing(false);
   };
@@ -72,7 +86,6 @@ export const SpeakingPractice: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex items-center justify-between">
         <div>
           <div className="flex items-center space-x-2 text-xs font-semibold text-blue-400">
@@ -80,7 +93,9 @@ export const SpeakingPractice: React.FC = () => {
             <span>MODULE 3: SPEAKING PRACTICE</span>
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight mt-0.5">Voice Trainer & AI Feedback</h2>
-          <p className="text-xs text-slate-400">Daily 10-minute speech practice to build fluency & interview confidence.</p>
+          <p className="text-xs text-slate-400">
+            Prompts and evaluation are served dynamically from the API (Gemini when configured).
+          </p>
         </div>
 
         <div className="flex items-center space-x-2 bg-blue-950/40 border border-blue-500/30 px-3 py-1.5 rounded-xl text-blue-300 text-xs font-bold">
@@ -89,11 +104,8 @@ export const SpeakingPractice: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Recording Console */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Prompt & Recorder */}
         <div className="md:col-span-1 lg:col-span-2 glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 space-y-6">
-          {/* Prompt Selection */}
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
               Select Speaking Prompt
@@ -110,8 +122,11 @@ export const SpeakingPractice: React.FC = () => {
                   }`}
                 >
                   <span className="pr-2">{prompt}</span>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); speakText(prompt); }}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      speakText(prompt);
+                    }}
                     className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
                     title="Listen to German Audio"
                   >
@@ -122,7 +137,6 @@ export const SpeakingPractice: React.FC = () => {
             </div>
           </div>
 
-          {/* Record Button & Wave Animation */}
           <div className="flex flex-col items-center justify-center p-6 md:p-8 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-4">
             <button
               onClick={toggleRecording}
@@ -132,23 +146,32 @@ export const SpeakingPractice: React.FC = () => {
                   : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-emerald-900/50'
               }`}
             >
-              {isRecording ? <MicOff className="w-8 h-8 md:w-10 md:h-10" /> : <Mic className="w-8 h-8 md:w-10 md:h-10" />}
+              {isRecording ? (
+                <MicOff className="w-8 h-8 md:w-10 md:h-10" />
+              ) : (
+                <Mic className="w-8 h-8 md:w-10 md:h-10" />
+              )}
             </button>
             <p className="text-xs font-bold text-slate-300 text-center">
-              {isRecording ? 'Recording German Speech... Click to Stop' : 'Click Mic to Start 10-Minute Daily Practice'}
+              {isRecording
+                ? 'Recording German Speech... Click to Stop'
+                : 'Click Mic to Start 10-Minute Daily Practice'}
             </p>
 
-            {/* Live Transcript Display */}
             <div className="w-full bg-slate-900 p-4 rounded-xl border border-slate-800 text-xs min-h-[80px]">
-              <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Live Speech-to-Text:</span>
+              <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
+                Live Speech-to-Text:
+              </span>
               <p className="text-slate-200 italic">
-                {transcript || (isRecording ? 'Listening for German speech...' : 'Press Mic button and speak in German.')}
+                {transcript ||
+                  (isRecording
+                    ? 'Listening for German speech...'
+                    : 'Press Mic button and speak in German.')}
               </p>
             </div>
           </div>
         </div>
 
-        {/* Right Col: AI Evaluation Card */}
         <div className="glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center space-x-2 text-xs font-bold text-emerald-400">
             <Sparkles className="w-4 h-4" />
@@ -162,7 +185,6 @@ export const SpeakingPractice: React.FC = () => {
             </div>
           ) : feedback ? (
             <div className="space-y-4 text-xs">
-              {/* Score Badges */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                   <div className="text-[10px] text-slate-400">Grammar</div>
@@ -182,19 +204,23 @@ export const SpeakingPractice: React.FC = () => {
                 </div>
               </div>
 
-              {/* Overall Feedback */}
               <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
                 <div className="font-bold text-slate-300 mb-1">Feedback Summary:</div>
                 <p className="text-slate-400 leading-relaxed">{feedback.overallFeedback}</p>
               </div>
 
-              {/* Suggested Career Phrases */}
               <div className="space-y-2">
                 <div className="font-bold text-slate-300">Suggested Career Phrases:</div>
                 {feedback.suggestedPhrases.map((phrase, idx) => (
-                  <div key={idx} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between min-h-[44px]">
+                  <div
+                    key={idx}
+                    className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between min-h-[44px]"
+                  >
                     <span className="pr-2">"{phrase}"</span>
-                    <button onClick={() => speakText(phrase)} className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 min-h-[36px] min-w-[36px] flex items-center justify-center shrink-0">
+                    <button
+                      onClick={() => speakText(phrase)}
+                      className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 min-h-[36px] min-w-[36px] flex items-center justify-center shrink-0"
+                    >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
