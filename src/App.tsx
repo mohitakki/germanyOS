@@ -22,6 +22,7 @@ export const App: React.FC = () => {
   const [vocabList, setVocabList] = useState<VocabWord[]>(loadVocab);
   const [grammarTopics] = useState<GrammarTopic[]>(loadGrammar);
   const [ragResources] = useState<RAGResource[]>(loadRAGResources);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     saveStats(stats);
@@ -59,6 +60,7 @@ export const App: React.FC = () => {
         stats={stats}
         completedTasksCount={completedTasksCount}
         totalTasksCount={tasks.length}
+        onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
       />
 
       <div className="flex flex-1 relative">
@@ -67,10 +69,12 @@ export const App: React.FC = () => {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           uncompletedTasksCount={uncompletedTasksCount}
+          isOpenOnMobile={isMobileMenuOpen}
+          setIsOpenOnMobile={setIsMobileMenuOpen}
         />
 
         {/* Main Content Workspace */}
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
+        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
           {activeTab === 'dashboard' && (
             <Dashboard
               stats={stats}

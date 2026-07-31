@@ -90,32 +90,32 @@ export const SpeakingPractice: React.FC = () => {
       </div>
 
       {/* Main Recording Console */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Prompt & Recorder */}
-        <div className="lg:col-span-2 glass-panel p-6 rounded-2xl border border-slate-800 space-y-6">
+        <div className="md:col-span-1 lg:col-span-2 glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 space-y-6">
           {/* Prompt Selection */}
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
               Select Speaking Prompt
             </label>
-            <div className="grid grid-cols-1 gap-2">
+            <div className="grid grid-cols-1 gap-2.5">
               {samplePrompts.map((prompt, idx) => (
                 <div
                   key={idx}
                   onClick={() => setSelectedPrompt(prompt)}
-                  className={`p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-center justify-between ${
+                  className={`p-3.5 rounded-xl border text-xs cursor-pointer transition-all flex items-center justify-between min-h-[48px] ${
                     selectedPrompt === prompt
                       ? 'bg-blue-950/40 border-blue-500/50 text-blue-200 font-medium'
                       : 'glass-card border-slate-800/80 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  <span>{prompt}</span>
+                  <span className="pr-2">{prompt}</span>
                   <button 
                     onClick={(e) => { e.stopPropagation(); speakText(prompt); }}
-                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
                     title="Listen to German Audio"
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
+                    <Volume2 className="w-4 h-4" />
                   </button>
                 </div>
               ))}
@@ -123,18 +123,18 @@ export const SpeakingPractice: React.FC = () => {
           </div>
 
           {/* Record Button & Wave Animation */}
-          <div className="flex flex-col items-center justify-center p-8 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-4">
+          <div className="flex flex-col items-center justify-center p-6 md:p-8 bg-slate-950/80 border border-slate-800 rounded-2xl space-y-4">
             <button
               onClick={toggleRecording}
-              className={`w-20 h-20 rounded-full flex items-center justify-center transition-all shadow-xl ${
+              className={`w-20 h-20 md:w-24 md:h-24 rounded-full flex items-center justify-center transition-all shadow-xl active:scale-95 ${
                 isRecording
                   ? 'bg-red-500 hover:bg-red-600 animate-pulse text-white shadow-red-900/50 scale-105'
                   : 'bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-emerald-900/50'
               }`}
             >
-              {isRecording ? <MicOff className="w-8 h-8" /> : <Mic className="w-8 h-8" />}
+              {isRecording ? <MicOff className="w-8 h-8 md:w-10 md:h-10" /> : <Mic className="w-8 h-8 md:w-10 md:h-10" />}
             </button>
-            <p className="text-xs font-bold text-slate-300">
+            <p className="text-xs font-bold text-slate-300 text-center">
               {isRecording ? 'Recording German Speech... Click to Stop' : 'Click Mic to Start 10-Minute Daily Practice'}
             </p>
 
@@ -149,7 +149,7 @@ export const SpeakingPractice: React.FC = () => {
         </div>
 
         {/* Right Col: AI Evaluation Card */}
-        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+        <div className="glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center space-x-2 text-xs font-bold text-emerald-400">
             <Sparkles className="w-4 h-4" />
             <span>AI Speaking Feedback</span>
@@ -164,37 +164,37 @@ export const SpeakingPractice: React.FC = () => {
             <div className="space-y-4 text-xs">
               {/* Score Badges */}
               <div className="grid grid-cols-2 gap-2">
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                   <div className="text-[10px] text-slate-400">Grammar</div>
                   <div className="text-lg font-black text-emerald-400">{feedback.grammarScore}%</div>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                   <div className="text-[10px] text-slate-400">Pronunciation</div>
                   <div className="text-lg font-black text-blue-400">{feedback.pronunciationScore}%</div>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                   <div className="text-[10px] text-slate-400">Vocabulary</div>
                   <div className="text-lg font-black text-purple-400">{feedback.vocabularyScore}%</div>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-center">
+                <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
                   <div className="text-[10px] text-slate-400">Confidence</div>
                   <div className="text-lg font-black text-amber-400">{feedback.confidenceScore}%</div>
                 </div>
               </div>
 
               {/* Overall Feedback */}
-              <div className="bg-slate-950 p-3 rounded-xl border border-slate-800">
+              <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
                 <div className="font-bold text-slate-300 mb-1">Feedback Summary:</div>
                 <p className="text-slate-400 leading-relaxed">{feedback.overallFeedback}</p>
               </div>
 
               {/* Suggested Career Phrases */}
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <div className="font-bold text-slate-300">Suggested Career Phrases:</div>
                 {feedback.suggestedPhrases.map((phrase, idx) => (
-                  <div key={idx} className="bg-slate-900 p-2 rounded-lg border border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between">
-                    <span>"{phrase}"</span>
-                    <button onClick={() => speakText(phrase)} className="text-slate-400 hover:text-white">
+                  <div key={idx} className="bg-slate-900 p-2.5 rounded-lg border border-slate-800 text-[11px] text-emerald-300 flex items-center justify-between min-h-[44px]">
+                    <span className="pr-2">"{phrase}"</span>
+                    <button onClick={() => speakText(phrase)} className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 min-h-[36px] min-w-[36px] flex items-center justify-center shrink-0">
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
                   </div>

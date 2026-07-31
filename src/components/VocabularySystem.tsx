@@ -40,7 +40,7 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
           <p className="text-xs text-slate-400">Target: 15 High-impact words per day for German tech work environments.</p>
         </div>
 
-        <div className="flex items-center space-x-3 bg-slate-950 p-2 rounded-xl border border-slate-800">
+        <div className="flex items-center space-x-3 bg-slate-950 p-2.5 rounded-xl border border-slate-800 shrink-0">
           <div className="text-right px-2">
             <div className="text-[10px] text-slate-400">Mastered Progress</div>
             <div className="text-sm font-bold text-emerald-400">{masteredCount} / {vocabList.length} Words</div>
@@ -55,13 +55,13 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
       </div>
 
       {/* Category Filter Bar */}
-      <div className="flex items-center space-x-2 overflow-x-auto pb-1">
+      <div className="flex items-center space-x-2 overflow-x-auto pb-2 touch-pan-x">
         <Filter className="w-4 h-4 text-slate-500 shrink-0" />
         {categories.map((cat) => (
           <button
             key={cat}
             onClick={() => setSelectedCategory(cat)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium shrink-0 transition-all min-h-[44px] flex items-center justify-center ${
               selectedCategory === cat
                 ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-semibold'
                 : 'glass-card text-slate-400 hover:text-slate-200'
@@ -72,7 +72,7 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
         ))}
       </div>
 
-      {/* Vocabulary Flashcard Grid */}
+      {/* Vocabulary Flashcard Grid (iPad 2-col, Desktop 3-col) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredList.map((word) => {
           const isFlipped = flippedCardId === word.id;
@@ -80,7 +80,7 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
             <div
               key={word.id}
               onClick={() => setFlippedCardId(isFlipped ? null : word.id)}
-              className={`glass-panel p-5 rounded-2xl border transition-all cursor-pointer relative min-h-[190px] flex flex-col justify-between ${
+              className={`glass-panel p-5 rounded-2xl border transition-all cursor-pointer relative min-h-[200px] flex flex-col justify-between active:scale-[0.99] ${
                 word.mastered
                   ? 'border-emerald-500/30 bg-emerald-950/10'
                   : 'border-slate-800 hover:border-slate-700'
@@ -96,11 +96,11 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
                     e.stopPropagation();
                     onToggleMastered(word.id);
                   }}
-                  className={`flex items-center space-x-1 text-[10px] font-bold px-2 py-0.5 rounded-md transition-colors ${
+                  className={`flex items-center space-x-1 text-[11px] font-bold px-2.5 py-1 rounded-lg transition-colors min-h-[36px] ${
                     word.mastered ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/30' : 'bg-slate-900 text-slate-500 hover:text-slate-300'
                   }`}
                 >
-                  <CheckCircle2 className="w-3 h-3" />
+                  <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>{word.mastered ? 'Mastered' : 'Mark Mastered'}</span>
                 </button>
               </div>
@@ -130,20 +130,20 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
               )}
 
               {/* Bottom Control Bar */}
-              <div className="flex items-center justify-between border-t border-slate-800/80 pt-2 text-[10px] text-slate-400">
+              <div className="flex items-center justify-between border-t border-slate-800/80 pt-2.5 text-[11px] text-slate-400">
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
                     speak(`${word.article || ''} ${word.german}`);
                   }}
-                  className="flex items-center space-x-1 text-slate-400 hover:text-emerald-400"
+                  className="flex items-center space-x-1.5 text-slate-400 hover:text-emerald-400 min-h-[36px] px-1"
                 >
-                  <Volume2 className="w-3.5 h-3.5" />
+                  <Volume2 className="w-4 h-4" />
                   <span>Audio</span>
                 </button>
 
                 <div className="flex items-center space-x-1 text-slate-500">
-                  <RotateCw className="w-3 h-3" />
+                  <RotateCw className="w-3.5 h-3.5" />
                   <span>{isFlipped ? 'Show Front' : 'Flip'}</span>
                 </div>
               </div>

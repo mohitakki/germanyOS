@@ -78,7 +78,7 @@ export const AITutor: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
-      <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2 text-xs font-semibold text-emerald-400">
             <Bot className="w-4 h-4" />
@@ -88,15 +88,15 @@ export const AITutor: React.FC = () => {
           <p className="text-xs text-slate-400">Simple, encouraging German practice tailored for moving to & working in Germany.</p>
         </div>
 
-        {/* Controls: Level & Scenario */}
+        {/* Controls: Level & Scenario (iPad Touch Optimized) */}
         <div className="flex flex-wrap items-center gap-3">
           {/* Level Switcher */}
-          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1">
+          <div className="flex items-center bg-slate-950 border border-slate-800 rounded-xl p-1 min-h-[44px]">
             {levels.map((lvl) => (
               <button
                 key={lvl}
                 onClick={() => setLevel(lvl)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[36px] ${
                   level === lvl ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -109,7 +109,7 @@ export const AITutor: React.FC = () => {
           <select
             value={scenario}
             onChange={(e) => setScenario(e.target.value as ScenarioMode)}
-            className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3 py-2 font-medium focus:outline-none focus:border-emerald-500/50"
+            className="bg-slate-950 border border-slate-800 text-slate-200 text-xs rounded-xl px-3.5 py-2.5 font-medium focus:outline-none focus:border-emerald-500/50 min-h-[44px]"
           >
             {scenarios.map((sc) => (
               <option key={sc.id} value={sc.id}>
@@ -121,9 +121,9 @@ export const AITutor: React.FC = () => {
       </div>
 
       {/* Main Chat Interface */}
-      <div className="glass-panel rounded-2xl border border-slate-800 flex flex-col h-[520px] overflow-hidden">
+      <div className="glass-panel rounded-2xl border border-slate-800 flex flex-col h-[540px] md:h-[600px] overflow-hidden">
         {/* Messages Scroll View */}
-        <div className="flex-1 p-5 overflow-y-auto space-y-4">
+        <div className="flex-1 p-4 md:p-5 overflow-y-auto space-y-4 touch-pan-y">
           {messages.map((msg) => (
             <div
               key={msg.id}
@@ -138,23 +138,23 @@ export const AITutor: React.FC = () => {
                 ) : (
                   <>
                     <Bot className="w-3 h-3 text-emerald-400" />
-                    <span>AI Tutor (Claude Sonnet - Level {level})</span>
+                    <span>AI Tutor (Gemini - Level {level})</span>
                   </>
                 )}
               </div>
 
               <div
-                className={`max-w-xl p-4 rounded-2xl text-xs leading-relaxed space-y-2.5 ${
+                className={`max-w-xl md:max-w-2xl p-4 rounded-2xl text-xs md:text-sm leading-relaxed space-y-2.5 ${
                   msg.sender === 'user'
                     ? 'bg-emerald-600 text-white rounded-tr-none'
                     : 'glass-card border border-slate-800 text-slate-100 rounded-tl-none'
                 }`}
               >
-                <p className="font-medium text-sm">{msg.text}</p>
+                <p className="font-medium">{msg.text}</p>
 
                 {/* AI Response Breakdown */}
                 {msg.responseObj && (
-                  <div className="border-t border-white/10 pt-2.5 space-y-2 text-[11px]">
+                  <div className="border-t border-white/10 pt-2.5 space-y-2 text-[11px] md:text-xs">
                     {/* Translation */}
                     <div className="text-slate-300 italic">
                       💡 <strong>Translation:</strong> "{msg.responseObj.englishTranslation}"
@@ -162,9 +162,9 @@ export const AITutor: React.FC = () => {
 
                     {/* Grammar Corrections */}
                     {msg.responseObj.grammarCorrections.length > 0 && (
-                      <div className="bg-amber-950/40 border border-amber-500/30 p-2 rounded-lg text-amber-300 text-[10px] space-y-1">
+                      <div className="bg-amber-950/40 border border-amber-500/30 p-2.5 rounded-lg text-amber-300 text-[11px] space-y-1">
                         <div className="font-bold flex items-center space-x-1">
-                          <CheckCircle className="w-3 h-3 text-amber-400" />
+                          <CheckCircle className="w-3.5 h-3.5 text-amber-400" />
                           <span>Grammar Feedback:</span>
                         </div>
                         {msg.responseObj.grammarCorrections.map((corr, i) => (
@@ -175,9 +175,9 @@ export const AITutor: React.FC = () => {
 
                     {/* Vocab Tips */}
                     {msg.responseObj.vocabularyTips.length > 0 && (
-                      <div className="bg-blue-950/40 border border-blue-500/30 p-2 rounded-lg text-blue-300 text-[10px] space-y-1">
+                      <div className="bg-blue-950/40 border border-blue-500/30 p-2.5 rounded-lg text-blue-300 text-[11px] space-y-1">
                         <div className="font-bold flex items-center space-x-1">
-                          <Lightbulb className="w-3 h-3 text-blue-400" />
+                          <Lightbulb className="w-3.5 h-3.5 text-blue-400" />
                           <span>Vocabulary Tip:</span>
                         </div>
                         {msg.responseObj.vocabularyTips.map((tip, i) => (
@@ -194,7 +194,7 @@ export const AITutor: React.FC = () => {
           {loading && (
             <div className="flex items-center space-x-2 text-xs text-slate-400 p-2">
               <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-              <span>Claude AI is generating A1 German response...</span>
+              <span>Gemini AI is generating A1 German response...</span>
             </div>
           )}
         </div>
@@ -207,15 +207,15 @@ export const AITutor: React.FC = () => {
             onChange={(e) => setInputMessage(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={`Type simple German (Level ${level}, e.g. "Hallo, ich bin Entwickler")...`}
-            className="flex-1 bg-slate-900 border border-slate-800 text-slate-100 text-xs rounded-xl px-4 py-3 focus:outline-none focus:border-emerald-500/50"
+            className="flex-1 bg-slate-900 border border-slate-800 text-slate-100 text-xs md:text-sm rounded-xl px-4 py-3 focus:outline-none focus:border-emerald-500/50 min-h-[48px]"
           />
           <button
             onClick={handleSend}
             disabled={loading}
-            className="px-4 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center space-x-1.5 transition-all disabled:opacity-50"
+            className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs md:text-sm flex items-center space-x-2 transition-all disabled:opacity-50 min-h-[48px] shrink-0"
           >
             <span>Send</span>
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-4 h-4" />
           </button>
         </div>
       </div>
