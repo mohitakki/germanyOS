@@ -1,18 +1,23 @@
-export type NavTab = 
-  | 'dashboard'
-  | 'tutor'
-  | 'speaking'
+export type NavSection = 'dashboard' | 'learn' | 'speak' | 'career' | 'progress';
+
+/** Nested tools inside Learn / Speak / etc. */
+export type ToolId =
   | 'vocab'
   | 'grammar'
   | 'writing'
-  | 'career'
+  | 'tutor'
   | 'rag'
+  | 'speaking'
   | 'mission'
-  | 'analytics';
+  | 'analytics'
+  | 'career';
+
+/** @deprecated Prefer NavSection + ToolId. Kept for mission task targets. */
+export type NavTab = NavSection | ToolId;
 
 export type GermanLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 
-export type ScenarioMode = 
+export type ScenarioMode =
   | 'office'
   | 'interview'
   | 'apartment'
@@ -28,7 +33,7 @@ export interface MissionTask {
   title: string;
   detail: string;
   completed: boolean;
-  targetTab: NavTab;
+  targetTab: ToolId | NavSection;
 }
 
 export interface VocabWord {

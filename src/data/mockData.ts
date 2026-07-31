@@ -4,7 +4,7 @@ export const INITIAL_STATS: UserStats = {
   streakDays: 1,
   currentLevel: 'A1',
   vocabLearned: 15,
-  vocabTarget: 100,
+  vocabTarget: 600,
   speakingMinutes: 10,
   speakingTarget: 30,
   grammarAccuracy: 92,

@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { NavTab, UserStats, MissionTask, VocabWord, GrammarTopic, RAGResource } from './types';
+import type {
+  NavSection,
+  ToolId,
+  UserStats,
+  MissionTask,
+  VocabWord,
+  GrammarTopic,
+  RAGResource,
+} from './types';
 import {
   fetchStatsFromApi,
   persistStatsToApi,
@@ -12,28 +20,29 @@ import {
 } from './services/apiService';
 import { loadStats, loadTasks, loadVocab, loadGrammar, loadRAGResources } from './services/storageService';
 import { ThemeProvider } from './context/ThemeContext';
+import { LocaleProvider, useLocale } from './context/LocaleContext';
+import { computeGermanyReadiness } from './lib/readiness';
 
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
-import { DailyMission } from './components/DailyMission';
-import { AITutor } from './components/AITutor';
-import { SpeakingPractice } from './components/SpeakingPractice';
-import { VocabularySystem } from './components/VocabularySystem';
-import { GrammarCoach } from './components/GrammarCoach';
-import { WritingAssistant } from './components/WritingAssistant';
+import { LearnHub } from './components/LearnHub';
+import { SpeakHub } from './components/SpeakHub';
 import { CareerHub } from './components/CareerHub';
-import { KnowledgeBase } from './components/KnowledgeBase';
-import { Analytics } from './components/Analytics';
+import { ProgressHub } from './components/ProgressHub';
+import { FocusMode } from './components/FocusMode';
 
 const AppShell: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const { toggleLocale, germanMode, t } = useLocale();
+  const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
+  const [learnTool, setLearnTool] = useState<ToolId>('vocab');
   const [stats, setStats] = useState<UserStats>(loadStats);
   const [tasks, setTasks] = useState<MissionTask[]>(loadTasks);
   const [vocabList, setVocabList] = useState<VocabWord[]>(loadVocab);
   const [grammarTopics, setGrammarTopics] = useState<GrammarTopic[]>(loadGrammar);
   const [ragResources, setRagResources] = useState<RAGResource[]>(loadRAGResources);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [focusOpen, setFocusOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const allowPersist = useRef(false);
 
@@ -85,7 +94,7 @@ const AppShell: React.FC = () => {
 
   const handleToggleTask = (taskId: string) => {
     setTasks((prev) =>
-      prev.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t))
+      prev.map((task) => (task.id === taskId ? { ...task, completed: !task.completed } : task))
     );
   };
 
@@ -93,13 +102,20 @@ const AppShell: React.FC = () => {
     setVocabList((prev) => {
       const next = prev.map((v) => (v.id === vocabId ? { ...v, mastered: !v.mastered } : v));
       const masteredCount = next.filter((v) => v.mastered).length;
-      setStats((s) => ({ ...s, vocabLearned: masteredCount * 10 + 400 }));
+      setStats((s) => ({ ...s, vocabLearned: masteredCount }));
       return next;
     });
   };
 
-  const completedTasksCount = tasks.filter((t) => t.completed).length;
+  const handleNavigate = (section: NavSection, tool?: ToolId) => {
+    setActiveSection(section);
+    if (section === 'learn' && tool) setLearnTool(tool);
+    if (section === 'speak') setLearnTool('speaking');
+  };
+
+  const completedTasksCount = tasks.filter((task) => task.completed).length;
   const uncompletedTasksCount = tasks.length - completedTasksCount;
+  const readiness = computeGermanyReadiness(stats, tasks, vocabList).total;
 
   return (
     <div className="app-shell min-h-screen flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
@@ -107,71 +123,84 @@ const AppShell: React.FC = () => {
         stats={stats}
         completedTasksCount={completedTasksCount}
         totalTasksCount={tasks.length}
+        readiness={readiness}
         onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+        onToggleGermanMode={toggleLocale}
+        germanMode={germanMode}
       />
 
       <div className="flex flex-1 relative">
         <Sidebar
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          uncompletedTasksCount={uncompletedTasksCount}
+          activeSection={activeSection}
+          setActiveSection={setActiveSection}
+          missionRemaining={uncompletedTasksCount}
           isOpenOnMobile={isMobileMenuOpen}
           setIsOpenOnMobile={setIsMobileMenuOpen}
         />
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
-          {activeTab === 'dashboard' && (
+        <main className="flex-1 p-4 md:p-6 lg:p-8 overflow-y-auto w-full">
+          {activeSection === 'dashboard' && (
             <Dashboard
               stats={stats}
               tasks={tasks}
+              vocabList={vocabList}
               onToggleTask={handleToggleTask}
-              setActiveTab={setActiveTab}
+              onNavigate={handleNavigate}
+              onStartFocus={() => setFocusOpen(true)}
             />
           )}
 
-          {activeTab === 'mission' && (
-            <DailyMission
-              tasks={tasks}
-              onToggleTask={handleToggleTask}
-              setActiveTab={setActiveTab}
+          {activeSection === 'learn' && (
+            <LearnHub
+              key={learnTool}
+              initialTool={learnTool}
+              vocabList={vocabList}
+              onToggleMastered={handleToggleVocabMastered}
+              grammarTopics={grammarTopics}
+              ragResources={ragResources}
             />
           )}
 
-          {activeTab === 'tutor' && <AITutor />}
-
-          {activeTab === 'speaking' && (
-            <SpeakingPractice
+          {activeSection === 'speak' && (
+            <SpeakHub
               onMinutesLogged={(mins) =>
                 setStats((s) => ({ ...s, speakingMinutes: s.speakingMinutes + mins }))
               }
             />
           )}
 
-          {activeTab === 'vocab' && (
-            <VocabularySystem
-              vocabList={vocabList}
-              onToggleMastered={handleToggleVocabMastered}
-            />
+          {activeSection === 'career' && (
+            <div className="space-y-5">
+              <header className="space-y-1">
+                <h2 className="text-xl font-bold text-[var(--text)]">{t('career.title')}</h2>
+                <p className="text-sm text-[var(--text-muted)]">{t('career.subtitle')}</p>
+              </header>
+              <CareerHub />
+            </div>
           )}
 
-          {activeTab === 'grammar' && <GrammarCoach topics={grammarTopics} />}
-
-          {activeTab === 'writing' && <WritingAssistant />}
-
-          {activeTab === 'career' && <CareerHub />}
-
-          {activeTab === 'rag' && <KnowledgeBase resources={ragResources} />}
-
-          {activeTab === 'analytics' && <Analytics stats={stats} />}
+          {activeSection === 'progress' && (
+            <ProgressHub stats={stats} tasks={tasks} vocabList={vocabList} />
+          )}
         </main>
       </div>
+
+      <FocusMode
+        open={focusOpen}
+        onClose={() => setFocusOpen(false)}
+        onComplete={() =>
+          setStats((s) => ({ ...s, speakingMinutes: s.speakingMinutes + 25, streakDays: s.streakDays + (s.streakDays < 1 ? 1 : 0) }))
+        }
+      />
     </div>
   );
 };
 
 export const App: React.FC = () => (
   <ThemeProvider>
-    <AppShell />
+    <LocaleProvider>
+      <AppShell />
+    </LocaleProvider>
   </ThemeProvider>
 );
 

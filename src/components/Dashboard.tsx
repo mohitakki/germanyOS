@@ -1,233 +1,357 @@
-import React, { useEffect, useState } from 'react';
-import type { UserStats, MissionTask, NavTab } from '../types';
-import { fetchDashboardQuote } from '../services/apiService';
-import { 
-  Flame, 
-  BookMarked, 
-  Mic, 
-  Briefcase, 
-  CheckCircle2, 
-  Circle, 
-  ArrowRight, 
-  Quote, 
-  Sparkles,
-  Zap,
-  Target
+import React, { useState } from 'react';
+import type { MissionTask, NavSection, ToolId, UserStats, VocabWord } from '../types';
+import { useLocale } from '../context/LocaleContext';
+import { A1_VOCAB_TARGET, cefrRoadmap, computeGermanyReadiness, greetingKey } from '../lib/readiness';
+import {
+  addParkedIdea,
+  loadParkingLot,
+  removeParkedIdea,
+  type ParkedIdea,
+} from '../services/parkingLotService';
+import {
+  ArrowRight,
+  Check,
+  Circle,
+  Flame,
+  Gauge,
+  Inbox,
+  Timer,
+  X as XIcon,
 } from 'lucide-react';
 
 interface DashboardProps {
   stats: UserStats;
   tasks: MissionTask[];
+  vocabList: VocabWord[];
   onToggleTask: (id: string) => void;
-  setActiveTab: (tab: NavTab) => void;
+  onNavigate: (section: NavSection, tool?: ToolId) => void;
+  onStartFocus: () => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ stats, tasks, onToggleTask, setActiveTab }) => {
-  const completedCount = tasks.filter(t => t.completed).length;
-  const progressPercent = Math.round((completedCount / (tasks.length || 1)) * 100);
+export const Dashboard: React.FC<DashboardProps> = ({
+  stats,
+  tasks,
+  vocabList,
+  onToggleTask,
+  onNavigate,
+  onStartFocus,
+}) => {
+  const { t, userName } = useLocale();
+  const readiness = computeGermanyReadiness(stats, tasks, vocabList);
+  const roadmap = cefrRoadmap(stats.currentLevel);
+  const completedCount = tasks.filter((task) => task.completed).length;
+  const nextTask = tasks.find((task) => !task.completed);
+  const masteredVocab = vocabList.filter((v) => v.mastered).length;
 
-  const [dailyQuote, setDailyQuote] = useState({
-    german: "Der langsamste Mensch, der sein Ziel nicht aus den Augen verliert, geht noch immer geschwinder als Ihr, der ohne Ziel umherirrt.",
-    author: "Gotthold Ephraim Lessing",
-    english: "The slowest person who does not lose sight of their goal still moves faster than one who wanders aimlessly without a goal."
-  });
+  const [ideas, setIdeas] = useState<ParkedIdea[]>(loadParkingLot);
+  const [ideaDraft, setIdeaDraft] = useState('');
+  const [showParked, setShowParked] = useState(false);
 
-  useEffect(() => {
-    void fetchDashboardQuote().then(setDailyQuote);
-  }, []);
+  // Yesterday checklist — derived from today's completed categories as a calm signal
+  const yesterday = {
+    grammar: tasks.some((task) => task.category === 'Grammar' && task.completed),
+    vocab: tasks.some((task) => task.category === 'Learn' && task.completed) || masteredVocab > 0,
+    speaking: tasks.some((task) => task.category === 'Practice' && task.completed) || stats.speakingMinutes >= 10,
+  };
+
+  const focusCopy =
+    nextTask?.category === 'Practice'
+      ? t('coach.focusDefault')
+      : nextTask?.title || t('coach.focusDefault');
+
+  const parkIdea = () => {
+    if (!ideaDraft.trim()) return;
+    setIdeas(addParkedIdea(ideaDraft));
+    setIdeaDraft('');
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Top Welcome & Mission Banner */}
-      <div className="glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 relative overflow-hidden">
-        <div className="absolute right-0 top-0 translate-x-10 -translate-y-10 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
+    <div className="space-y-8 max-w-3xl mx-auto">
+      {/* AI Daily Coach */}
+      <section className="space-y-4">
+        <h2 className="text-2xl md:text-3xl font-bold tracking-tight text-[var(--text)]">
+          {t(greetingKey(), { name: userName })}
+        </h2>
+
+        <div className="glass-panel rounded-2xl border border-[var(--border)] p-5 space-y-4">
           <div>
-            <div className="flex items-center space-x-2 text-xs font-semibold text-emerald-400 mb-1">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>SINGLE MISSION FOCUS</span>
-            </div>
-            <h2 className="text-xl md:text-2xl font-bold text-white tracking-tight">Become Job-Ready for Germany</h2>
-            <p className="text-xs text-slate-400 mt-1 max-w-xl">
-              Execution system combining German practice, technical interview preparation, and daily focus.
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
+              {t('coach.yesterday')}
+            </p>
+            <ul className="space-y-1.5 text-sm">
+              {(
+                [
+                  ['yesterday.grammar', yesterday.grammar],
+                  ['yesterday.vocab', yesterday.vocab],
+                  ['yesterday.speaking', yesterday.speaking],
+                ] as const
+              ).map(([key, ok]) => (
+                <li key={key} className="flex items-center gap-2 text-[var(--text-secondary)]">
+                  <span className={ok ? 'text-emerald-500' : 'text-[var(--text-muted)]'}>
+                    {ok ? '✓' : '✗'}
+                  </span>
+                  <span className={ok ? '' : 'text-[var(--text-muted)]'}>{t(key)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="border-t border-[var(--border)] pt-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-500 mb-1">
+              {t('coach.todayFocus')}
+            </p>
+            <p className="text-lg font-semibold text-[var(--text)] leading-snug">{focusCopy}</p>
+            <p className="text-sm text-[var(--text-muted)] mt-1">{t('mission.ignore')}</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Compact vitals — only 4 allowed */}
+      <section className="grid grid-cols-2 gap-3">
+        <Vital
+          label={t('stats.readiness')}
+          value={`${readiness.total}%`}
+          icon={<Gauge className="w-4 h-4 text-emerald-500" />}
+        />
+        <Vital
+          label={t('mission.label')}
+          value={t('mission.tasks', { done: completedCount, total: tasks.length })}
+          icon={<Check className="w-4 h-4 text-emerald-500" />}
+        />
+        <Vital
+          label={t('stats.level')}
+          value={stats.currentLevel}
+          icon={<span className="text-[10px] font-black text-blue-500">CEFR</span>}
+        />
+        <Vital
+          label={t('stats.streak')}
+          value={t('stats.streakDays', { n: stats.streakDays })}
+          icon={<Flame className="w-4 h-4 text-amber-500 fill-amber-500" />}
+        />
+      </section>
+
+      {/* Today's Mission — dominates */}
+      <section className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold text-[var(--text)]">{t('mission.label')}</h3>
+            <p className="text-sm text-[var(--text-muted)]">
+              {t('mission.tasks', { done: completedCount, total: tasks.length })}
             </p>
           </div>
-
-          <div className="flex items-center space-x-4 bg-slate-950/80 border border-slate-800 p-3.5 md:p-4 rounded-xl shrink-0">
-            <div className="text-right">
-              <div className="text-[10px] uppercase font-bold text-slate-400">Daily Mission Progress</div>
-              <div className="text-lg md:text-xl font-black text-emerald-400">{progressPercent}%</div>
-            </div>
-            <div className="w-12 h-12 rounded-full border-4 border-slate-800 flex items-center justify-center relative">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                <path
-                  className="text-slate-800"
-                  strokeWidth="4"
-                  stroke="currentColor"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-                <path
-                  className="text-emerald-500 transition-all duration-700"
-                  strokeDasharray={`${progressPercent}, 100`}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  stroke="currentColor"
-                  fill="none"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                />
-              </svg>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Metrics Row (iPad 2x2 grid, Desktop 4x1) */}
-      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-4">
-        {/* Streak */}
-        <div className="glass-card p-4 rounded-xl border border-slate-800 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
-            <Flame className="w-5 h-5 fill-amber-500" />
-          </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">Streak</div>
-            <div className="text-base md:text-lg font-bold text-white">{stats.streakDays} Days</div>
-          </div>
+          <button
+            type="button"
+            onClick={onStartFocus}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold min-h-[44px]"
+          >
+            <Timer className="w-4 h-4" />
+            <span className="hidden sm:inline">{t('focus.start')}</span>
+            <span className="sm:hidden">25 min</span>
+          </button>
         </div>
 
-        {/* Vocabulary */}
-        <div className="glass-card p-4 rounded-xl border border-slate-800 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
-            <BookMarked className="w-5 h-5" />
+        {tasks.length === 0 ? (
+          <div className="glass-panel rounded-2xl border border-dashed border-[var(--border)] p-8 text-center text-sm text-[var(--text-muted)]">
+            {t('mission.empty')}
           </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">Vocabulary</div>
-            <div className="text-base md:text-lg font-bold text-white">{stats.vocabLearned} / {stats.vocabTarget}</div>
+        ) : completedCount === tasks.length ? (
+          <div className="glass-panel rounded-2xl border border-emerald-500/30 p-6 text-center">
+            <p className="text-sm font-semibold text-emerald-500">{t('mission.complete')}</p>
           </div>
-        </div>
-
-        {/* Speaking */}
-        <div className="glass-card p-4 rounded-xl border border-slate-800 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0">
-            <Mic className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">Speaking</div>
-            <div className="text-base md:text-lg font-bold text-white">{stats.speakingMinutes} min</div>
-          </div>
-        </div>
-
-        {/* Interview Readiness */}
-        <div className="glass-card p-4 rounded-xl border border-slate-800 flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
-            <Briefcase className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-400">Interview Ready</div>
-            <div className="text-base md:text-lg font-bold text-white">{stats.interviewReadiness}%</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Grid: Mission Execution + Quote */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left 2 Cols: Today's Mission Tasks */}
-        <div className="lg:col-span-2 glass-panel p-5 md:p-6 rounded-2xl border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <Zap className="w-4 h-4 text-emerald-400" />
-              <h3 className="font-bold text-base text-white">Today's Essential Mission</h3>
-            </div>
-            <button 
-              onClick={() => setActiveTab('mission')}
-              className="text-xs text-emerald-400 hover:underline flex items-center space-x-1 min-h-[44px] px-2"
-            >
-              <span>Manage Tasks</span>
-              <ArrowRight className="w-3 h-3" />
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {tasks.map((task) => (
-              <div 
-                key={task.id}
-                className={`p-3.5 md:p-4 rounded-xl border transition-all flex items-center justify-between min-h-[56px] ${
-                  task.completed 
-                    ? 'bg-slate-950/40 border-slate-900 opacity-60' 
-                    : 'glass-card border-slate-800/80 hover:border-emerald-500/40'
-                }`}
-              >
-                <div className="flex items-center space-x-3.5 cursor-pointer flex-1" onClick={() => onToggleTask(task.id)}>
-                  {task.completed ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                  ) : (
-                    <Circle className="w-5 h-5 text-slate-600 hover:text-emerald-400 shrink-0" />
-                  )}
-                  <div>
-                    <div className="flex items-center space-x-2">
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                        task.category === 'Learn' ? 'bg-emerald-950 text-emerald-400' :
-                        task.category === 'Practice' ? 'bg-blue-950 text-blue-400' :
-                        task.category === 'Grammar' ? 'bg-purple-950 text-purple-400' :
-                        task.category === 'Coding' ? 'bg-amber-950 text-amber-400' :
-                        'bg-indigo-950 text-indigo-400'
-                      }`}>
-                        {task.category}
-                      </span>
-                      <h4 className={`text-xs md:text-sm font-semibold ${task.completed ? 'line-through text-slate-500' : 'text-slate-200'}`}>
-                        {task.title}
-                      </h4>
-                    </div>
-                    <p className="text-[11px] md:text-xs text-slate-400 mt-0.5">{task.detail}</p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setActiveTab(task.targetTab)}
-                  className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-emerald-600 hover:text-white text-slate-300 text-xs font-semibold transition-colors shrink-0 ml-3 min-h-[44px] flex items-center justify-center"
+        ) : (
+          <div className="space-y-2">
+            {tasks.map((task) => {
+              const isNext = nextTask?.id === task.id;
+              return (
+                <div
+                  key={task.id}
+                  className={`rounded-2xl border p-4 flex items-start gap-3 min-h-[64px] transition-all ${
+                    task.completed
+                      ? 'opacity-50 border-[var(--border)]'
+                      : isNext
+                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        : 'border-[var(--border)] glass-card'
+                  }`}
                 >
-                  Start
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleTask(task.id)}
+                    className="mt-0.5 shrink-0 text-[var(--text-muted)] hover:text-emerald-500"
+                    aria-label={task.completed ? t('mission.done') : t('mission.start')}
+                  >
+                    {task.completed ? (
+                      <Check className="w-5 h-5 text-emerald-500" />
+                    ) : (
+                      <Circle className="w-5 h-5" />
+                    )}
+                  </button>
+
+                  <div className="flex-1 min-w-0">
+                    {isNext && !task.completed && (
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-500 mb-1">
+                        {t('mission.doThis')}
+                      </p>
+                    )}
+                    <p
+                      className={`text-sm font-semibold leading-snug ${
+                        task.completed ? 'line-through text-[var(--text-muted)]' : 'text-[var(--text)]'
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                    {!task.completed && isNext && (
+                      <p className="text-xs text-[var(--text-muted)] mt-1">{task.detail}</p>
+                    )}
+                  </div>
+
+                  {!task.completed && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(toolSection(task.targetTab), task.targetTab as ToolId)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-emerald-600 hover:text-white text-[var(--text)] min-h-[40px]"
+                    >
+                      {t('mission.start')}
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* A1 vocab clarity + reflection + roadmap — secondary */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="glass-panel rounded-2xl border border-[var(--border)] p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            {t('stats.vocabA1')}
+          </p>
+          <p className="text-2xl font-black text-[var(--text)] mt-1">
+            {t('stats.vocabOf', { n: masteredVocab || stats.vocabLearned, total: A1_VOCAB_TARGET })}
+          </p>
+        </div>
+
+        <div className="glass-panel rounded-2xl border border-[var(--border)] p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-500">
+            {t('reflection.title')}
+          </p>
+          <p className="text-sm font-semibold text-[var(--text)] mt-1 leading-snug">
+            {t('reflection.prompt')}
+          </p>
+          <p className="text-[11px] text-[var(--text-muted)] mt-2">{t('reflection.hint')}</p>
+        </div>
+      </section>
+
+      <section className="glass-panel rounded-2xl border border-[var(--border)] p-5 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-[var(--text)]">{t('roadmap.title')}</h3>
+          <p className="text-xs text-[var(--text-muted)]">{t('roadmap.subtitle')}</p>
+        </div>
+        <div className="space-y-2.5">
+          {roadmap.map(({ level, fill }) => (
+            <div key={level} className="flex items-center gap-3">
+              <span className="w-8 text-xs font-bold text-[var(--text-secondary)]">{level}</span>
+              <div className="flex-1 h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--surface-muted)' }}>
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                  style={{ width: `${fill}%` }}
+                />
               </div>
-            ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Idea Parking Lot */}
+      <section className="glass-panel rounded-2xl border border-[var(--border)] p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Inbox className="w-4 h-4 text-[var(--text-muted)]" />
+            <h3 className="text-sm font-bold text-[var(--text)]">{t('parking.title')}</h3>
           </div>
+          {ideas.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowParked((v) => !v)}
+              className="text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)]"
+            >
+              {t('parking.review')} ({ideas.length})
+            </button>
+          )}
         </div>
 
-        {/* Right Col: Quote & Quick Essentialist Philosophy */}
-        <div className="space-y-6">
-          {/* Daily Quote Card */}
-          <div className="glass-panel p-5 rounded-2xl border border-slate-800 space-y-3">
-            <div className="flex items-center space-x-2 text-amber-400 text-xs font-bold">
-              <Quote className="w-4 h-4" />
-              <span>Tageszitat (Daily Quote)</span>
-            </div>
-            <p className="text-xs md:text-sm font-medium text-slate-200 leading-relaxed italic">
-              "{dailyQuote.german}"
-            </p>
-            <p className="text-[11px] text-slate-400 border-t border-slate-800/80 pt-2 leading-relaxed">
-              "{dailyQuote.english}"
-            </p>
-            <div className="text-[10px] font-semibold text-emerald-400 text-right">
-              — {dailyQuote.author}
-            </div>
-          </div>
-
-          {/* Essentialist Filter Reminder */}
-          <div className="glass-panel p-5 rounded-2xl border border-emerald-950 bg-emerald-950/10 space-y-3">
-            <h4 className="text-xs font-bold text-emerald-400 flex items-center space-x-2">
-              <Target className="w-4 h-4" />
-              <span>The Essentialist Filter</span>
-            </h4>
-            <p className="text-[11px] md:text-xs text-slate-300 leading-relaxed">
-              Every day ask one question: <br />
-              <strong className="text-white">"Does this activity help me earn for Germany or prepare for Germany?"</strong>
-            </p>
-            <div className="text-[10px] text-slate-400 border-t border-slate-800 pt-2">
-              ✓ 15 words learned &nbsp;•&nbsp; ✓ 10m spoken &nbsp;•&nbsp; ✓ 1 CV sent
-            </div>
-          </div>
+        <div className="flex gap-2">
+          <input
+            value={ideaDraft}
+            onChange={(e) => setIdeaDraft(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && parkIdea()}
+            placeholder={t('parking.placeholder')}
+            className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-[var(--text)] min-h-[44px] focus:outline-none focus:border-emerald-500/50"
+          />
+          <button
+            type="button"
+            onClick={parkIdea}
+            className="px-4 rounded-xl text-xs font-bold bg-[var(--surface-muted)] text-[var(--text)] min-h-[44px] hover:bg-emerald-600 hover:text-white"
+          >
+            {t('parking.add')}
+          </button>
         </div>
-      </div>
+        <p className="text-[11px] text-[var(--text-muted)]">{t('parking.hint')}</p>
+
+        {showParked && (
+          <ul className="space-y-2 pt-2 border-t border-[var(--border)]">
+            {ideas.length === 0 ? (
+              <li className="text-xs text-[var(--text-muted)]">{t('parking.empty')}</li>
+            ) : (
+              ideas.map((idea) => (
+                <li
+                  key={idea.id}
+                  className="flex items-center justify-between gap-2 text-sm text-[var(--text-secondary)]"
+                >
+                  <span>{idea.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setIdeas(removeParkedIdea(idea.id))}
+                    className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text)]"
+                    aria-label="Remove"
+                  >
+                    <XIcon className="w-3.5 h-3.5" />
+                  </button>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
+      </section>
     </div>
   );
 };
+
+function Vital({
+  label,
+  value,
+  icon,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="glass-panel rounded-2xl border border-[var(--border)] p-4 flex items-start gap-3">
+      <div className="mt-0.5">{icon}</div>
+      <div>
+        <p className="text-[11px] font-medium text-[var(--text-muted)]">{label}</p>
+        <p className="text-base font-bold text-[var(--text)] leading-tight mt-0.5">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Map legacy tool targets to primary sections */
+function toolSection(tool: string): NavSection {
+  if (tool === 'speaking' || tool === 'mission') return 'speak';
+  if (tool === 'career') return 'career';
+  if (tool === 'analytics') return 'progress';
+  return 'learn';
+}
