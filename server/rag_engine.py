@@ -1,11 +1,12 @@
 """
-RAG (Retrieval-Augmented Generation) Vector Engine for Germany OS.
-Indexes trusted Goethe-Institut curriculum, DW Learn German, and Germany Visa rules.
+Lightweight RAG (Retrieval-Augmented Generation) Vector Engine for Germany OS.
+Pure Python standard library implementation without heavy dependencies (scikit-learn/scipy).
+Fits within Vercel Serverless Function size limit (<15 MB vs 225 MB).
 """
+import re
+import math
+from collections import Counter
 from typing import List, Dict, Any
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
 KNOWLEDGE_DOCUMENTS = [
     {
@@ -52,28 +53,57 @@ KNOWLEDGE_DOCUMENTS = [
     },
 ]
 
-class RAGEngine:
+def tokenize(text: str) -> List[str]:
+    return [w.lower() for w in re.findall(r'\w+', text)]
+
+class LightweightRAGEngine:
     def __init__(self):
         self.docs = KNOWLEDGE_DOCUMENTS
-        self.vectorizer = TfidfVectorizer(stop_words='english')
-        corpus = [f"{d['title']} {d['category']} {d['content']}" for d in self.docs]
-        self.doc_vectors = self.vectorizer.fit_transform(corpus)
+        self.num_docs = len(self.docs)
+        self.doc_tokens = []
+        self.doc_freqs = Counter()
+
+        for d in self.docs:
+            full_text = f"{d['title']} {d['category']} {d['content']}"
+            tokens = set(tokenize(full_text))
+            self.doc_tokens.append(tokenize(full_text))
+            for token in tokens:
+                self.doc_freqs[token] += 1
+
+    def _tfidf_vector(self, tokens: List[str]) -> Dict[str, float]:
+        tf = Counter(tokens)
+        vec = {}
+        total = len(tokens) or 1
+        for term, count in tf.items():
+            idf = math.log((self.num_docs + 1) / (self.doc_freqs.get(term, 0) + 1)) + 1
+            vec[term] = (count / total) * idf
+        return vec
+
+    def _cosine_similarity(self, vec1: Dict[str, float], vec2: Dict[str, float]) -> float:
+        common_terms = set(vec1.keys()) & set(vec2.keys())
+        dot_product = sum(vec1[t] * vec2[t] for t in common_terms)
+        norm1 = math.sqrt(sum(v ** 2 for v in vec1.values())) or 1.0
+        norm2 = math.sqrt(sum(v ** 2 for v in vec2.values())) or 1.0
+        return dot_product / (norm1 * norm2)
 
     def query(self, search_text: str, top_k: int = 3) -> List[Dict[str, Any]]:
-        query_vec = self.vectorizer.transform([search_text])
-        similarities = cosine_similarity(query_vec, self.doc_vectors).flatten()
-        top_indices = np.argsort(similarities)[::-1][:top_k]
+        q_tokens = tokenize(search_text)
+        q_vec = self._tfidf_vector(q_tokens)
         
-        results = []
-        for idx in top_indices:
-            if similarities[idx] > 0.01:
-                doc = self.docs[idx].copy()
-                doc["score"] = float(round(similarities[idx], 4))
-                results.append(doc)
+        scored_docs = []
+        for idx, doc in enumerate(self.docs):
+            doc_vec = self._tfidf_vector(self.doc_tokens[idx])
+            sim = self._cosine_similarity(q_vec, doc_vec)
+            doc_copy = doc.copy()
+            doc_copy["score"] = float(round(sim, 4))
+            scored_docs.append((sim, doc_copy))
+            
+        scored_docs.sort(key=lambda x: x[0], reverse=True)
+        results = [d for score, d in scored_docs[:top_k]]
         
-        if not results:
+        if not results or all(r["score"] == 0 for r in results):
             results = [self.docs[0], self.docs[4]]
             
         return results
 
-rag_instance = RAGEngine()
+rag_instance = LightweightRAGEngine()
