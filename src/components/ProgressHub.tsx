@@ -2,6 +2,7 @@ import React from 'react';
 import type { MissionTask, UserStats, VocabWord } from '../types';
 import { useLocale } from '../context/LocaleContext';
 import { cefrRoadmap, computeGermanyReadiness } from '../lib/readiness';
+import { loadJdReadinessExtras } from '../lib/jdReadiness';
 import { Analytics } from './Analytics';
 
 interface ProgressHubProps {
@@ -12,13 +13,15 @@ interface ProgressHubProps {
 
 export const ProgressHub: React.FC<ProgressHubProps> = ({ stats, tasks, vocabList }) => {
   const { t } = useLocale();
-  const readiness = computeGermanyReadiness(stats, tasks, vocabList);
+  const readiness = computeGermanyReadiness(stats, tasks, vocabList, loadJdReadinessExtras());
   const roadmap = cefrRoadmap(stats.currentLevel);
 
   const factors = [
     { label: 'German Level', value: readiness.germanLevel },
     { label: 'Interview Prep', value: readiness.interview },
     { label: 'Resume', value: readiness.resume },
+    { label: 'JD Match', value: readiness.jdMatch },
+    { label: 'Projects', value: readiness.projects },
     { label: 'LinkedIn', value: readiness.linkedin },
     { label: 'Applications', value: readiness.applications },
     { label: 'Speaking', value: readiness.speaking },

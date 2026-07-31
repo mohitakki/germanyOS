@@ -19,24 +19,39 @@ export interface ReadinessBreakdown {
   speaking: number;
   coding: number;
   consistency: number;
+  jdMatch: number;
+  projects: number;
   total: number;
 }
 
 /**
  * Master Germany Readiness score (0–100).
- * Weighted toward language + interview + consistency for an SE path.
+ * Includes JD Intelligence match when available.
  */
 export function computeGermanyReadiness(
   stats: UserStats,
   tasks: MissionTask[],
   vocab: VocabWord[],
-  extras?: Partial<{ resumeDone: boolean; linkedinDone: boolean; applicationsSent: number; codingPrep: number }>
+  extras?: Partial<{
+    resumeDone: boolean;
+    linkedinDone: boolean;
+    applicationsSent: number;
+    codingPrep: number;
+    jdMatch: number;
+    resumeMatch: number;
+    projects: number;
+  }>
 ): ReadinessBreakdown {
   const germanLevel = LEVEL_WEIGHT[stats.currentLevel] ?? 10;
 
   const interview = Math.min(100, stats.interviewReadiness);
 
-  const resume = extras?.resumeDone ? 80 : Math.min(60, stats.interviewReadiness * 0.5);
+  const resumeFromJd = extras?.resumeMatch;
+  const resume = resumeFromJd != null
+    ? Math.min(100, resumeFromJd)
+    : extras?.resumeDone
+      ? 80
+      : Math.min(60, stats.interviewReadiness * 0.5);
   const linkedin = extras?.linkedinDone ? 70 : 20;
   const applications = Math.min(100, (extras?.applicationsSent ?? 0) * 20);
 
@@ -45,20 +60,29 @@ export function computeGermanyReadiness(
 
   const codingFromTasks = tasks.filter((t) => t.category === 'Coding' && t.completed).length > 0 ? 40 : 10;
   const coding = extras?.codingPrep ?? codingFromTasks;
+  const jdMatch = Math.min(100, extras?.jdMatch ?? 0);
+  const projects = Math.min(100, extras?.projects ?? (codingFromTasks > 10 ? 45 : 25));
 
   const consistency = Math.min(100, 20 + stats.streakDays * 8);
 
   const vocabBonus = Math.min(15, Math.round((vocab.filter((v) => v.mastered).length / Math.max(1, vocab.length)) * 15));
 
+  // When JD Intelligence has run, fold match + projects into the unified score.
+  const jdWeight = jdMatch > 0 ? 0.14 : 0;
+  const projectWeight = jdMatch > 0 ? 0.08 : 0;
+  const redistribute = jdWeight + projectWeight;
+
   const total = Math.round(
-    germanLevel * 0.22 +
-      interview * 0.18 +
+    germanLevel * (0.2 - redistribute * 0.15) +
+      interview * (0.16 - redistribute * 0.1) +
       resume * 0.1 +
-      linkedin * 0.08 +
-      applications * 0.08 +
-      speaking * 0.14 +
+      linkedin * 0.06 +
+      applications * 0.07 +
+      speaking * 0.12 +
       coding * 0.08 +
-      consistency * 0.12 +
+      consistency * 0.1 +
+      jdMatch * jdWeight +
+      projects * projectWeight +
       vocabBonus * 0.0
   );
 
@@ -71,6 +95,8 @@ export function computeGermanyReadiness(
     speaking,
     coding,
     consistency,
+    jdMatch,
+    projects,
     total: Math.min(100, Math.max(0, total)),
   };
 }

@@ -71,7 +71,7 @@ const en: Dict = {
   'speak.subtitle': 'Fluency for interviews and daily life in Germany.',
 
   'career.title': 'Career',
-  'career.subtitle': 'Visa, salary, interviews — only what moves you to Germany.',
+  'career.subtitle': 'JD Intelligence, visa, salary, interviews — only what moves you to Germany.',
 
   'progress.title': 'Progress',
   'progress.subtitle': 'Readiness score and the path ahead. No vanity metrics.',
@@ -154,7 +154,7 @@ const de: Dict = {
   'speak.subtitle': 'Flüssigkeit für Interviews und Alltag in Deutschland.',
 
   'career.title': 'Karriere',
-  'career.subtitle': 'Visum, Gehalt, Interviews — nur was dich nach Deutschland bringt.',
+  'career.subtitle': 'JD Intelligence, Visum, Gehalt, Interviews — nur was dich nach Deutschland bringt.',
 
   'progress.title': 'Fortschritt',
   'progress.subtitle': 'Bereitschaftswert und der Weg. Keine Eitelkeitsmetriken.',
