@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase, Calculator, CheckSquare, DollarSign, FileCheck, MessageSquare } from 'lucide-react';
+import { Briefcase, Brain, Calculator, CheckSquare, DollarSign, FileCheck, MessageSquare } from 'lucide-react';
 import { fetchCareerFromApi, type CareerContent } from '../services/apiService';
+import { JDIntelligence } from './jd/JDIntelligence';
 
 export const CareerHub: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'chancenkarte' | 'salary' | 'interview' | 'checklist'>('chancenkarte');
+  const [activeTab, setActiveTab] = useState<'jd' | 'chancenkarte' | 'salary' | 'interview' | 'checklist'>('jd');
   const [content, setContent] = useState<CareerContent | null>(null);
 
   const [degreeRecognized, setDegreeRecognized] = useState(true);
@@ -58,7 +59,7 @@ export const CareerHub: React.FC = () => {
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight mt-0.5">German Tech Job Market & Visa Engine</h2>
           <p className="text-xs text-slate-400">
-            Salaries, interview prep, and checklist content loaded from `/api/career`.
+            JD Intelligence, salaries, interview prep, and visa checklist — built only for Germany.
           </p>
         </div>
       </div>
@@ -66,6 +67,7 @@ export const CareerHub: React.FC = () => {
       <div className="flex items-center space-x-2 border-b border-slate-800 pb-2 overflow-x-auto touch-pan-x">
         {(
           [
+            { id: 'jd' as const, label: 'JD Intelligence', icon: <Brain className="w-4 h-4" /> },
             { id: 'chancenkarte' as const, label: 'Opportunity Card (Chancenkarte)', icon: <Calculator className="w-4 h-4" /> },
             { id: 'salary' as const, label: 'German Tech Salary Estimator', icon: <DollarSign className="w-4 h-4" /> },
             { id: 'interview' as const, label: 'German Tech Interview Prep', icon: <MessageSquare className="w-4 h-4" /> },
@@ -86,6 +88,8 @@ export const CareerHub: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {activeTab === 'jd' && <JDIntelligence />}
 
       {activeTab === 'chancenkarte' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

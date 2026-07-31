@@ -1,6 +1,6 @@
 """
 Germany OS - FastAPI Dynamic Backend API
-Powered by Google Gemini, Neon Postgres / SQLite, & RAG knowledge engine.
+Powered by Claude + Google Gemini, Neon Postgres / SQLite, & RAG knowledge engine.
 """
 import os
 import json
@@ -9,12 +9,17 @@ from typing import List, Optional, Dict, Any
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
 from rag_engine import rag_instance, KNOWLEDGE_DOCUMENTS
+from jd_intelligence import (
+    aggregate_technology_frequency,
+    analyze_job_descriptions,
+    compute_unified_germany_readiness,
+)
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
@@ -40,8 +45,8 @@ def get_db_connection():
 
 app = FastAPI(
     title="Germany OS API",
-    description="Dynamic AI backend powered by Google Gemini & Neon/SQLite",
-    version="2.0.0",
+    description="Dynamic AI backend powered by Claude, Google Gemini & Neon/SQLite",
+    version="2.1.0",
 )
 
 app.add_middleware(
@@ -57,7 +62,7 @@ SEED_TASKS = [
     {"id": "t2", "category": "Practice", "title": "Practice A1 Self-Introduction (5-10 Minutes)", "detail": "Speak aloud: \"Hallo, ich heiße Alex. Ich bin Softwareentwickler.\"", "completed": False, "targetTab": "speaking"},
     {"id": "t3", "category": "Grammar", "title": "A1 Present Tense Verbs (heißen, wohnen, sein, haben)", "detail": "Complete 4 beginner exercises on German verb endings (ich -e, du -st, er/sie -t).", "completed": False, "targetTab": "grammar"},
     {"id": "t4", "category": "Coding", "title": "Review A1 German Coding Vocabulary", "detail": "Learn terms: die Variable, die Funktion, der Code, und der Fehler.", "completed": True, "targetTab": "vocab"},
-    {"id": "t5", "category": "Career", "title": "Check A1 Goal & Opportunity Card Requirement", "detail": "Understand language milestones needed for moving to Germany.", "completed": False, "targetTab": "career"},
+    {"id": "t5", "category": "Career", "title": "Run JD Intelligence on a Germany tech job", "detail": "Paste a target JD in Career Hub → JD Intelligence. Review match score, skill gaps, and today’s mission.", "completed": False, "targetTab": "career"},
 ]
 
 SEED_VOCAB = [
@@ -208,6 +213,55 @@ def init_db():
                     payload JSONB NOT NULL
                 );
             """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS job_descriptions (
+                    id TEXT PRIMARY KEY,
+                    title TEXT,
+                    company TEXT,
+                    location TEXT,
+                    raw_text TEXT NOT NULL,
+                    resume_version_id TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    payload JSONB
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS jd_analyses (
+                    id TEXT PRIMARY KEY,
+                    jd_ids JSONB NOT NULL,
+                    analysis JSONB NOT NULL,
+                    match_score INT,
+                    resume_match_score INT,
+                    germany_readiness INT,
+                    source TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS resume_versions (
+                    id TEXT PRIMARY KEY,
+                    label TEXT,
+                    raw_text TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    payload JSONB
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS learning_plans (
+                    id TEXT PRIMARY KEY,
+                    analysis_id TEXT,
+                    roadmap JSONB NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS interview_question_sets (
+                    id TEXT PRIMARY KEY,
+                    analysis_id TEXT,
+                    questions JSONB NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
             # Ensure new columns exist on older deployments
             for alter in [
                 "ALTER TABLE user_stats ADD COLUMN IF NOT EXISTS grammar_accuracy INT DEFAULT 92",
@@ -261,6 +315,55 @@ def init_db():
                 CREATE TABLE IF NOT EXISTS content_store (
                     key TEXT PRIMARY KEY,
                     payload TEXT NOT NULL
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS job_descriptions (
+                    id TEXT PRIMARY KEY,
+                    title TEXT,
+                    company TEXT,
+                    location TEXT,
+                    raw_text TEXT NOT NULL,
+                    resume_version_id TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    payload TEXT
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS jd_analyses (
+                    id TEXT PRIMARY KEY,
+                    jd_ids TEXT NOT NULL,
+                    analysis TEXT NOT NULL,
+                    match_score INTEGER,
+                    resume_match_score INTEGER,
+                    germany_readiness INTEGER,
+                    source TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS resume_versions (
+                    id TEXT PRIMARY KEY,
+                    label TEXT,
+                    raw_text TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    payload TEXT
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS learning_plans (
+                    id TEXT PRIMARY KEY,
+                    analysis_id TEXT,
+                    roadmap TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS interview_question_sets (
+                    id TEXT PRIMARY KEY,
+                    analysis_id TEXT,
+                    questions TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
 
@@ -403,10 +506,13 @@ def _load_content(key: str, fallback: Any) -> Any:
 # --- Routes ---
 @app.get("/api/health")
 def health_check():
+    anthropic_key = os.getenv("ANTHROPIC_API_KEY") or os.getenv("CLAUDE_API_KEY", "")
+    claude_configured = bool(anthropic_key) and not anthropic_key.startswith("your_")
     return {
         "status": "ok",
         "service": "Germany OS Dynamic Backend API",
-        "ai_engine": "Google Gemini (gemini-2.5-flash)",
+        "ai_engine": "Claude (primary) + Google Gemini (fallback)",
+        "claude_configured": claude_configured,
         "gemini_configured": bool(client),
         "database_type": "Neon DB PostgreSQL" if IS_POSTGRES else "SQLite",
         "database_url_configured": bool(DATABASE_URL),
@@ -787,6 +893,257 @@ def get_analytics():
         "streakDays": streak,
         "currentLevel": stats.get("currentLevel", "A1"),
     }
+
+
+# --- JD Intelligence ---
+class JDAnalyzeRequest(BaseModel):
+    jdTexts: List[str] = Field(default_factory=list)
+    jdText: Optional[str] = None
+    resumeText: str = ""
+    resumeLabel: str = "Lebenslauf"
+    profileSkills: List[str] = Field(default_factory=list)
+    persist: bool = True
+
+
+class JDAggregateRequest(BaseModel):
+    jdTexts: List[str]
+
+
+def _persist_jd_analysis(analysis: Dict[str, Any], resume_text: str = "", resume_label: str = "Lebenslauf") -> Dict[str, Any]:
+    """Persist JDs, analysis, resume version, roadmap, and interview questions."""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        jd_ids: List[str] = []
+        extraction = analysis.get("extraction") or {}
+        jd_texts = analysis.get("jdTexts") or []
+
+        resume_version_id = None
+        if resume_text.strip():
+            resume_version_id = f"resume_{analysis.get('id', 'x')}"
+            payload = {"label": resume_label}
+            if IS_POSTGRES:
+                cursor.execute(
+                    f"INSERT INTO resume_versions (id, label, raw_text, payload) VALUES ({_ph(4)}) "
+                    "ON CONFLICT (id) DO UPDATE SET raw_text = EXCLUDED.raw_text, label = EXCLUDED.label",
+                    (resume_version_id, resume_label, resume_text, Json(payload)),
+                )
+            else:
+                cursor.execute(
+                    "INSERT OR REPLACE INTO resume_versions (id, label, raw_text, payload) VALUES (?, ?, ?, ?)",
+                    (resume_version_id, resume_label, resume_text, json.dumps(payload)),
+                )
+
+        for idx, text in enumerate(jd_texts):
+            jd_id = f"{analysis.get('id', 'jd')}_{idx}"
+            jd_ids.append(jd_id)
+            title = extraction.get("jobTitle") if idx == 0 else f"{extraction.get('jobTitle', 'Role')} #{idx+1}"
+            company = extraction.get("company")
+            location = extraction.get("location")
+            meta = {"index": idx}
+            if IS_POSTGRES:
+                cursor.execute(
+                    f"INSERT INTO job_descriptions (id, title, company, location, raw_text, resume_version_id, payload) "
+                    f"VALUES ({_ph(7)}) ON CONFLICT (id) DO UPDATE SET raw_text = EXCLUDED.raw_text",
+                    (jd_id, title, company, location, text, resume_version_id, Json(meta)),
+                )
+            else:
+                cursor.execute(
+                    "INSERT OR REPLACE INTO job_descriptions (id, title, company, location, raw_text, resume_version_id, payload) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (jd_id, title, company, location, text, resume_version_id, json.dumps(meta)),
+                )
+
+        match_score = int((analysis.get("matchScore") or {}).get("overall") or 0)
+        resume_match = int((analysis.get("resumeAnalysis") or {}).get("resumeMatchScore") or 0)
+        germany_score = int((analysis.get("germanyReadiness") or {}).get("score") or 0)
+        analysis_id = analysis.get("id") or f"analysis_{len(jd_ids)}"
+
+        if IS_POSTGRES:
+            cursor.execute(
+                f"INSERT INTO jd_analyses (id, jd_ids, analysis, match_score, resume_match_score, germany_readiness, source) "
+                f"VALUES ({_ph(7)}) ON CONFLICT (id) DO UPDATE SET analysis = EXCLUDED.analysis",
+                (
+                    analysis_id,
+                    Json(jd_ids),
+                    Json(analysis),
+                    match_score,
+                    resume_match,
+                    germany_score,
+                    analysis.get("source"),
+                ),
+            )
+            cursor.execute(
+                f"INSERT INTO learning_plans (id, analysis_id, roadmap) VALUES ({_ph(3)}) "
+                "ON CONFLICT (id) DO UPDATE SET roadmap = EXCLUDED.roadmap",
+                (f"plan_{analysis_id}", analysis_id, Json(analysis.get("learningRoadmap") or [])),
+            )
+            cursor.execute(
+                f"INSERT INTO interview_question_sets (id, analysis_id, questions) VALUES ({_ph(3)}) "
+                "ON CONFLICT (id) DO UPDATE SET questions = EXCLUDED.questions",
+                (f"iq_{analysis_id}", analysis_id, Json(analysis.get("interviewQuestions") or {})),
+            )
+        else:
+            cursor.execute(
+                "INSERT OR REPLACE INTO jd_analyses (id, jd_ids, analysis, match_score, resume_match_score, germany_readiness, source) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    analysis_id,
+                    json.dumps(jd_ids),
+                    json.dumps(analysis),
+                    match_score,
+                    resume_match,
+                    germany_score,
+                    analysis.get("source"),
+                ),
+            )
+            cursor.execute(
+                "INSERT OR REPLACE INTO learning_plans (id, analysis_id, roadmap) VALUES (?, ?, ?)",
+                (f"plan_{analysis_id}", analysis_id, json.dumps(analysis.get("learningRoadmap") or [])),
+            )
+            cursor.execute(
+                "INSERT OR REPLACE INTO interview_question_sets (id, analysis_id, questions) VALUES (?, ?, ?)",
+                (f"iq_{analysis_id}", analysis_id, json.dumps(analysis.get("interviewQuestions") or {})),
+            )
+
+        conn.commit()
+        conn.close()
+        analysis["persistedJdIds"] = jd_ids
+        analysis["resumeVersionId"] = resume_version_id
+        return analysis
+    except Exception as e:
+        print("JD persist error:", e)
+        return analysis
+
+
+@app.post("/api/career/jd/analyze")
+def jd_analyze(req: JDAnalyzeRequest):
+    texts = list(req.jdTexts or [])
+    if req.jdText and req.jdText.strip():
+        texts.insert(0, req.jdText.strip())
+    texts = [t.strip() for t in texts if t and t.strip()]
+    if not texts:
+        raise HTTPException(status_code=400, detail="Provide at least one job description via jdText or jdTexts.")
+
+    try:
+        analysis = analyze_job_descriptions(
+            jd_texts=texts,
+            resume_text=req.resumeText or "",
+            gemini_client=client,
+            profile_skills=req.profileSkills,
+        )
+        # Refresh unified readiness with latest analysis numbers
+        analysis["germanyReadiness"] = compute_unified_germany_readiness(analysis)
+        if req.persist:
+            analysis = _persist_jd_analysis(analysis, req.resumeText or "", req.resumeLabel)
+        return analysis
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        print("JD analyze route error:", e)
+        raise HTTPException(status_code=500, detail="JD analysis failed")
+
+
+@app.post("/api/career/jd/aggregate")
+def jd_aggregate(req: JDAggregateRequest):
+    texts = [t.strip() for t in (req.jdTexts or []) if t and t.strip()]
+    if not texts:
+        raise HTTPException(status_code=400, detail="Provide jdTexts for aggregation.")
+    return aggregate_technology_frequency(texts)
+
+
+@app.get("/api/career/jd/history")
+def jd_history(limit: int = 20):
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        lim = max(1, min(100, int(limit)))
+        if IS_POSTGRES:
+            cursor.execute(
+                "SELECT id, match_score, resume_match_score, germany_readiness, source, created_at, analysis "
+                "FROM jd_analyses ORDER BY created_at DESC LIMIT %s",
+                (lim,),
+            )
+        else:
+            cursor.execute(
+                "SELECT id, match_score, resume_match_score, germany_readiness, source, created_at, analysis "
+                "FROM jd_analyses ORDER BY created_at DESC LIMIT ?",
+                (lim,),
+            )
+        rows = cursor.fetchall()
+        conn.close()
+        items = []
+        for row in rows:
+            analysis = row[6]
+            if isinstance(analysis, str):
+                analysis = json.loads(analysis)
+            extraction = (analysis or {}).get("extraction") or {}
+            items.append(
+                {
+                    "id": row[0],
+                    "matchScore": row[1],
+                    "resumeMatchScore": row[2],
+                    "germanyReadiness": row[3],
+                    "source": row[4],
+                    "createdAt": row[5].isoformat() if hasattr(row[5], "isoformat") else str(row[5]),
+                    "jobTitle": extraction.get("jobTitle"),
+                    "company": extraction.get("company"),
+                    "location": extraction.get("location"),
+                    "analysis": analysis,
+                }
+            )
+        return {"items": items, "count": len(items)}
+    except Exception as e:
+        print("JD history error:", e)
+        return {"items": [], "count": 0}
+
+
+@app.get("/api/career/jd/history/{analysis_id}")
+def jd_history_detail(analysis_id: str):
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        if IS_POSTGRES:
+            cursor.execute("SELECT analysis FROM jd_analyses WHERE id = %s", (analysis_id,))
+        else:
+            cursor.execute("SELECT analysis FROM jd_analyses WHERE id = ?", (analysis_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            raise HTTPException(status_code=404, detail="Analysis not found")
+        analysis = row[0]
+        return analysis if isinstance(analysis, dict) else json.loads(analysis)
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("JD history detail error:", e)
+        raise HTTPException(status_code=500, detail="Failed to load analysis")
+
+
+@app.get("/api/career/jd/resumes")
+def jd_resume_versions():
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, label, created_at, LENGTH(raw_text) FROM resume_versions ORDER BY created_at DESC LIMIT 50"
+        )
+        rows = cursor.fetchall()
+        conn.close()
+        return {
+            "items": [
+                {
+                    "id": r[0],
+                    "label": r[1],
+                    "createdAt": r[2].isoformat() if hasattr(r[2], "isoformat") else str(r[2]),
+                    "charCount": r[3],
+                }
+                for r in rows
+            ]
+        }
+    except Exception as e:
+        print("Resume versions error:", e)
+        return {"items": []}
 
 
 if __name__ == "__main__":

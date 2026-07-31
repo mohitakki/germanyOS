@@ -49,8 +49,8 @@ export const INITIAL_TASKS: MissionTask[] = [
   {
     id: 't5',
     category: 'Career',
-    title: 'Check A1 Goal & Opportunity Card Requirement',
-    detail: 'Understand language milestones needed for moving to Germany.',
+    title: 'Run JD Intelligence on a Germany tech job',
+    detail: 'Paste a target JD in Career Hub → JD Intelligence. Review match score, skill gaps, and today’s mission.',
     completed: false,
     targetTab: 'career',
   },

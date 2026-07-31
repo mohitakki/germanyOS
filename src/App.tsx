@@ -22,6 +22,7 @@ import { loadStats, loadTasks, loadVocab, loadGrammar, loadRAGResources } from '
 import { ThemeProvider } from './context/ThemeContext';
 import { LocaleProvider, useLocale } from './context/LocaleContext';
 import { computeGermanyReadiness } from './lib/readiness';
+import { loadJdReadinessExtras } from './lib/jdReadiness';
 
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
@@ -115,7 +116,7 @@ const AppShell: React.FC = () => {
 
   const completedTasksCount = tasks.filter((task) => task.completed).length;
   const uncompletedTasksCount = tasks.length - completedTasksCount;
-  const readiness = computeGermanyReadiness(stats, tasks, vocabList).total;
+  const readiness = computeGermanyReadiness(stats, tasks, vocabList, loadJdReadinessExtras()).total;
 
   return (
     <div className="app-shell min-h-screen flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">

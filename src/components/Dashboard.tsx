@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { MissionTask, NavSection, ToolId, UserStats, VocabWord } from '../types';
 import { useLocale } from '../context/LocaleContext';
 import { A1_VOCAB_TARGET, cefrRoadmap, computeGermanyReadiness, greetingKey } from '../lib/readiness';
+import { loadJdReadinessExtras } from '../lib/jdReadiness';
 import {
   addParkedIdea,
   loadParkingLot,
@@ -38,7 +39,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onStartFocus,
 }) => {
   const { t, userName } = useLocale();
-  const readiness = computeGermanyReadiness(stats, tasks, vocabList);
+  const readiness = computeGermanyReadiness(stats, tasks, vocabList, loadJdReadinessExtras());
   const roadmap = cefrRoadmap(stats.currentLevel);
   const completedCount = tasks.filter((task) => task.completed).length;
   const nextTask = tasks.find((task) => !task.completed);
