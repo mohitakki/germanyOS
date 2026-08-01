@@ -9,6 +9,7 @@ from typing import List, Optional, Dict, Any
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 from google import genai
@@ -20,6 +21,7 @@ from jd_intelligence import (
     analyze_job_descriptions,
     compute_unified_germany_readiness,
 )
+from tts import elevenlabs_configured, synthesize_speech
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 
@@ -514,6 +516,7 @@ def health_check():
         "ai_engine": "Claude (primary) + Google Gemini (fallback)",
         "claude_configured": claude_configured,
         "gemini_configured": bool(client),
+        "elevenlabs_configured": elevenlabs_configured(),
         "database_type": "Neon DB PostgreSQL" if IS_POSTGRES else "SQLite",
         "database_url_configured": bool(DATABASE_URL),
     }
@@ -1144,6 +1147,48 @@ def jd_resume_versions():
     except Exception as e:
         print("Resume versions error:", e)
         return {"items": []}
+
+
+# --- ElevenLabs German TTS ---
+class TTSRequest(BaseModel):
+    text: str
+    voiceId: Optional[str] = None
+    modelId: Optional[str] = None
+
+
+@app.get("/api/tts/status")
+def tts_status():
+    return {
+        "configured": elevenlabs_configured(),
+        "provider": "elevenlabs",
+        "voiceId": os.getenv("ELEVENLABS_VOICE_ID") or "EXAVITQu4vr4xnSDxMaL",
+        "modelId": os.getenv("ELEVENLABS_MODEL_ID") or "eleven_multilingual_v2",
+        "language": "de",
+    }
+
+
+@app.post("/api/tts/speak")
+def tts_speak(req: TTSRequest):
+    if not elevenlabs_configured():
+        raise HTTPException(status_code=503, detail="ElevenLabs is not configured on the server.")
+    try:
+        audio, content_type = synthesize_speech(req.text, req.voiceId, req.modelId)
+        return Response(
+            content=audio,
+            media_type=content_type or "audio/mpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "X-TTS-Provider": "elevenlabs",
+            },
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        print("ElevenLabs TTS error:", e)
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        print("TTS route error:", e)
+        raise HTTPException(status_code=500, detail="Speech synthesis failed")
 
 
 if __name__ == "__main__":
