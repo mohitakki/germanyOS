@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { VocabWord } from '../types';
-import { BookMarked, Volume2, CheckCircle2, RotateCw, Filter } from 'lucide-react';
+import { speakGerman } from '../services/voiceService';
+import { BookMarked, Volume2, CheckCircle2, RotateCw, Filter, RefreshCw } from 'lucide-react';
 
 interface VocabularySystemProps {
   vocabList: VocabWord[];
@@ -10,6 +11,7 @@ interface VocabularySystemProps {
 export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, onToggleMastered }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [flippedCardId, setFlippedCardId] = useState<string | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
 
   const categories = ['All', 'Technology', 'Office', 'Interview', 'Housing', 'Healthcare', 'Daily Life'];
 
@@ -19,11 +21,12 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
 
   const masteredCount = vocabList.filter(v => v.mastered).length;
 
-  const speak = (text: string) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'de-DE';
-      window.speechSynthesis.speak(utterance);
+  const speak = async (text: string, id: string) => {
+    setSpeakingId(id);
+    try {
+      await speakGerman(text);
+    } finally {
+      setSpeakingId(null);
     }
   };
 
@@ -134,11 +137,16 @@ export const VocabularySystem: React.FC<VocabularySystemProps> = ({ vocabList, o
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
-                    speak(`${word.article || ''} ${word.german}`);
+                    void speak(`${word.article || ''} ${word.german}`.trim(), word.id);
                   }}
-                  className="flex items-center space-x-1.5 text-slate-400 hover:text-emerald-400 min-h-[36px] px-1"
+                  disabled={speakingId === word.id}
+                  className="flex items-center space-x-1.5 text-slate-400 hover:text-emerald-400 min-h-[36px] px-1 disabled:opacity-50"
                 >
-                  <Volume2 className="w-4 h-4" />
+                  {speakingId === word.id ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
                   <span>Audio</span>
                 </button>
 

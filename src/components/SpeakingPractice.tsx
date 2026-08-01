@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { SpeakingFeedbackResponse } from '../services/aiService';
 import { evaluateSpeakingSubmission } from '../services/aiService';
 import { fetchSpeakingPrompts } from '../services/apiService';
+import { fetchTtsStatus, speakGerman } from '../services/voiceService';
 import { Mic, MicOff, Volume2, Sparkles, Award, RefreshCw } from 'lucide-react';
 
 interface SpeakingPracticeProps {
@@ -13,6 +14,8 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
   const [transcript, setTranscript] = useState('');
   const [feedback, setFeedback] = useState<SpeakingFeedbackResponse | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [ttsProvider, setTtsProvider] = useState<'elevenlabs' | 'browser'>('browser');
   const [samplePrompts, setSamplePrompts] = useState<string[]>([
     'Stellen Sie sich bitte kurz vor. (Please introduce yourself briefly.)',
   ]);
@@ -25,6 +28,7 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
         setSelectedPrompt(prompts[0]);
       }
     });
+    void fetchTtsStatus().then((s) => setTtsProvider(s.configured ? 'elevenlabs' : 'browser'));
   }, []);
 
   const toggleRecording = () => {
@@ -76,11 +80,15 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
     setAnalyzing(false);
   };
 
-  const speakText = (text: string) => {
-    if ('speechSynthesis' in window) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'de-DE';
-      window.speechSynthesis.speak(utterance);
+  const speakText = async (text: string, id: string) => {
+    setSpeakingId(id);
+    try {
+      const provider = await speakGerman(text);
+      if (provider === 'elevenlabs' || provider === 'browser') {
+        setTtsProvider(provider);
+      }
+    } finally {
+      setSpeakingId(null);
     }
   };
 
@@ -94,7 +102,7 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight mt-0.5">Voice Trainer & AI Feedback</h2>
           <p className="text-xs text-slate-400">
-            Prompts and evaluation are served dynamically from the API (Gemini when configured).
+            German audio via {ttsProvider === 'elevenlabs' ? 'ElevenLabs' : 'browser TTS'} · evaluation via Gemini when configured.
           </p>
         </div>
 
@@ -125,12 +133,17 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      speakText(prompt);
+                      void speakText(prompt, `prompt-${idx}`);
                     }}
-                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
-                    title="Listen to German Audio"
+                    disabled={speakingId === `prompt-${idx}`}
+                    className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0 disabled:opacity-50"
+                    title="Listen to German Audio (ElevenLabs)"
                   >
-                    <Volume2 className="w-4 h-4" />
+                    {speakingId === `prompt-${idx}` ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
               ))}
@@ -218,10 +231,15 @@ export const SpeakingPractice: React.FC<SpeakingPracticeProps> = ({ onMinutesLog
                   >
                     <span className="pr-2">"{phrase}"</span>
                     <button
-                      onClick={() => speakText(phrase)}
-                      className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 min-h-[36px] min-w-[36px] flex items-center justify-center shrink-0"
+                      onClick={() => void speakText(phrase, `phrase-${idx}`)}
+                      disabled={speakingId === `phrase-${idx}`}
+                      className="p-1.5 text-slate-400 hover:text-white rounded bg-slate-800 min-h-[36px] min-w-[36px] flex items-center justify-center shrink-0 disabled:opacity-50"
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
+                      {speakingId === `phrase-${idx}` ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Volume2 className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
                 ))}
